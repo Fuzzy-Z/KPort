@@ -869,7 +869,7 @@ fn log_texture_kinds(c: &crate::resource::Census) {
             .collect();
         format!("{} {:.1} MiB: {}", all[0], mib(all[1]), if kinds.is_empty() { "none".to_owned() } else { kinds.join(", ") })
     };
-    tracing::debug!(
+    tracing::info!(
         "memory of textures, host copies by place, kind and size: in the alias pool {}; outside the alias pool {}; \
          no host copy yet: in the alias pool {} ({:.1} MiB of title memory), outside it {} ({:.1} MiB)",
         place(&c.by[0]),
@@ -879,13 +879,13 @@ fn log_texture_kinds(c: &crate::resource::Census) {
         c.unmade[1][0],
         mib(c.unmade[1][1]),
     );
-    tracing::debug!(
+    tracing::info!(
         "memory of textures, the {} largest host copies: {}",
         c.largest.len(),
         c.largest.iter().map(|(_, what)| what.as_str()).collect::<Vec<_>>().join("; "),
     );
     let t = &c.twins;
-    tracing::debug!(
+    tracing::info!(
         "memory of textures, depth twins: {} colour twins {:.1} MiB, {} depth plane twins {:.1} MiB, {} through \
          buffers {:.1} MiB; asked for an unordered access view or barrier since made: {} colour twins {:.1} MiB, {} \
          depth plane twins {:.1} MiB; depth textures none of whose twins was ever asked for: {}, their twins and \

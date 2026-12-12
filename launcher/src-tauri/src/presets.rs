@@ -85,11 +85,14 @@ const ALTO: &[(&str, &str)] = &[
 ];
 
 /// Cards of 8 GB (RX 6600 / 6600 XT / 6650 XT / 7600): the configuration measured on the RX 6600
-/// (what `process` wrote for unset options on 8 GB cards since 1.10.28).
+/// (what `process` wrote for unset options on 8 GB cards since 1.10.28). 1.16.28: full textures,
+/// with the engine's streaming pressure thinning the far ones first while the card is past its
+/// target and at the system's budget (one level down took the nearest ones too; RX 6600, 12/12
+/// tests 25-30).
 const MEDIO: &[(&str, &str)] = &[
     ("upscaler", "fsr"),
     ("upscaler_mode", "quality"),
-    ("texture_detail", "1 level down"),
+    ("texture_detail", "full"),
     ("directional_shadow_quality", "medium"),
     ("mirror_quality", "low"),
     ("particle_quality", "low"),

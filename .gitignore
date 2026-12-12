@@ -33,3 +33,6 @@ node_modules/
 /logs/
 /saves/
 /storage/
+
+# Sherex AMD 1.16.28: the Kerosene mod menu (MIT) ships in the package, so its binaries are kept.
+!third-party/kerosene-*/**/*.dll

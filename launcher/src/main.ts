@@ -126,7 +126,7 @@ const TITLE_CASE: Values = {
 
 const MAX_LOG_LINES = 8000
 /** Sherex AMD: the VODKA release this Sherex build's engine is based on. */
-const VODKA_BASE = '0.5.5'
+const VODKA_BASE = '0.6.3'
 const app = document.querySelector<HTMLDivElement>('#app')!
 
 /* Application State */

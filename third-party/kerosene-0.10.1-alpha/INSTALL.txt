@@ -1,0 +1,211 @@
+KEROSENE 0.10.1-alpha  -  install guide for larp (CNF)
+=================================================
+
+A story-mode mod menu for GTA VI (Xbox Series 1.0.2.1). This zip is for larp, the layer listed as
+CNF, and forks of it such as GIMZZY's larp build, larp-amd, Nerr and Vodka. For VIctory, foxhound or darner, download Kerosene-0.10.1-alpha-victory-darner.zip instead.
+Offline only. It never touches online play.
+
+
+EASY INSTALL
+------------
+
+Close larp, then double-click install.bat (in the folder you extracted this zip to).
+It finds larp's folder (the one with bin\larp.exe: GIMZZY's build and larp-amd too) by itself. If
+it finds more than one it asks which, and if it finds none you drag the folder onto its window.
+On Nerr it finds the Nerr-Windows-x64 folder and installs into its runtime folder (see NERR below).
+On Vodka it finds the folder with vodka.exe and puts the loader beside vodka.exe (see VODKA below).
+It copies bin\xinput1_4.dll and the mods folder in, moves any second copy of Kerosene or ViceHook
+out so nothing runs twice, and asks before replacing another mod's xinput1_4.dll. Whatever it
+replaces is saved in a Kerosene-backup folder in larp's folder. Run it again to update. No admin
+rights, no internet; open it in Notepad to see what it does.
+
+Rather do it yourself? Follow the steps below.
+
+
+INSTALL BY HAND (1 minute)
+--------------------------
+
+1. Close the game.
+
+2. Open larp's folder: the one with series-x.cmd (play.cmd in GIMZZY's build), options.ini and the
+   "bin" folder. larp-amd: the same folder, with series-x.cmd (run its configure.cmd once first).
+
+3. Copy EVERYTHING in this zip's "bin" and "mods" folders into larp's folder, so you end up with:
+
+      larp\bin\xinput1_4.dll         the loader: starts ViceHook when larp starts
+      larp\mods\ViceHook.dll         the script hook Kerosene runs on (larp-support build, reports 0.3.2)
+      larp\mods\Kerosene.asi         the menu
+      larp\mods\Kerosene\           its data folder (keep the name)
+
+   (Dragging the zip's "bin" and "mods" folders onto larp's folder does exactly that. larp
+   doesn't ship a file of that name, so nothing of larp's is replaced. Copy only this zip's files:
+   another larp's "bin" folder copied over GIMZZY's build replaces its own larp.exe and scripts.)
+
+4. Start the game as usual (series-x.cmd, or play.cmd in GIMZZY's build). A message says
+   "Kerosene ... ready".
+
+      Open the menu:   F5
+      Controller:      RB + d-pad left   (PlayStation: R1 + left)
+
+   You can change the keys in Menu Settings > Hotkeys. larp uses F6 (lets the mouse go), F7 (its
+   first-person view), F9 and F10 itself (GIMZZY's build also F2), so Kerosene doesn't take those.
+   The keyboard works too in GIMZZY's build with keyboard = on.
+
+   Chinese: Menu Settings > Language > 简体中文, then restart the game (English is the default).
+
+
+NERR
+----
+
+Nerr (Nerr-Windows-x64) keeps larp's files one folder down, in its "runtime" folder. install.bat finds
+it by itself, or drag the Nerr-Windows-x64 folder onto its window. By hand: copy this zip's "bin" and
+"mods" folders into Nerr-Windows-x64\runtime (not into Nerr-Windows-x64 itself), so you end up with:
+
+      runtime\bin\xinput1_4.dll
+      runtime\mods\ViceHook.dll, Kerosene.asi and Kerosene\
+
+Nerr's launcher keeps Menyoo in runtime\mods\Menyoo: leave that folder alone. Start the game from
+Nerr Launcher as usual (Play RT On or Play RT Off) and press F5.
+
+Nerr uses F1 to F4 (settings, FPS advisor, performance panel, pipeline panel), F7 (Menyoo) and F9
+(mouse) itself. If Kerosene's Ghost Observer (F4 under larp) gets in the way, change it in Menu
+Settings > Hotkeys. Leave Nerr's own "Load local DLL and ASI mods" setting off: Kerosene starts
+through its own loader, and that setting could load it a second time.
+
+To uninstall from Nerr: delete runtime\bin\xinput1_4.dll, and ViceHook.dll, Kerosene.asi and the
+Kerosene folder from runtime\mods (not the Menyoo folder).
+
+
+VODKA
+-----
+
+Vodka (skuza's fork of larp, with vodka.exe and vodka-launcher.exe) has no "bin" folder: it loads
+xinput1_4.dll from beside vodka.exe. install.bat finds Vodka by itself (from the Vodka launcher's
+settings, a running Vodka, or a search), or drag Vodka's folder (or vodka.exe) onto its window. It
+puts this zip's bin\xinput1_4.dll beside vodka.exe and the mods folder next to it, and never changes
+Vodka's own files. Extract this zip somewhere else first (Downloads is fine), not into Vodka's folder.
+
+By hand: copy the zip's bin\xinput1_4.dll (the file, not the bin folder) and its "mods" folder into
+the folder with vodka.exe, so you end up with:
+
+      vodka\xinput1_4.dll            beside vodka.exe, NOT in a bin folder (Vodka never looks there)
+      vodka\mods\ViceHook.dll, Kerosene.asi and Kerosene\
+
+Vodka doesn't ship a file called xinput1_4.dll or a mods folder, and its updater leaves both alone.
+Start the game with Play in the Vodka launcher and press F4.
+
+Vodka uses F5 (force on foot), F6 (cursor lock), F7 (its first-person view), F8 (vehicle camera
+auto-center), F9 (performance HUD) and F10 (its settings menu) itself, so under Vodka Kerosene's keys
+are F4 menu, F3 clean recording, F2 Ghost Observer, F11 Noclip and F12 First Person. Menu Settings >
+Hotkeys > Emulator should say Vodka.
+
+To uninstall from Vodka: delete xinput1_4.dll and the mods folder beside vodka.exe.
+
+
+HOW IT LOADS
+------------
+
+larp has no mods folder of its own. larp.exe loads xinput1_4.dll when it starts, and Windows
+takes the copy in larp's bin folder first. That copy passes every controller call on to Windows'
+own xinput1_4.dll unchanged, then loads mods\ViceHook.dll, which loads Kerosene. It writes one
+line to mods\ViceHookLoader.log.
+
+
+CONTROLS
+--------
+
+   Move               Up / Down
+   Change a value     Left / Right   (also pages through long lists)
+   Select             Enter          (controller: A / cross)
+   Back               Backspace      (controller: B / circle)
+   Ghost Observer     F4
+   Noclip             F11
+   First Person       F12
+   Clean recording    F8: hides everything Kerosene draws, for OBS
+
+PlayStation pads work: Kerosene reads every controller larp reads (also in GIMZZY's build and larp-amd). larp reads
+PlayStation pads only with SDL3.dll in its bin folder (it isn't in larp's package); without it, start DS4Windows or
+Steam Input first.
+
+FULL SCREEN: the menu shows in larp's full screen since 0.10.0, with the ViceHook.dll from this zip (the older one
+could keep it hidden). If it still doesn't show, send mods\ViceHook.log: its "overlay:" lines say why.
+The controller opens the menu in full screen too (RB + d-pad left): Kerosene reads it itself as well as through
+ViceHook (0.9.2).
+
+
+UPDATING
+--------
+
+Run install.bat from the new zip. Or copy the new zip's "bin" and "mods" folders over the old ones and replace the files. Your
+settings, bookmarks and saved outfits are not in the zip, so they are kept.
+
+
+UNINSTALL
+---------
+
+Delete bin\xinput1_4.dll and the mods folder from larp's folder. larp is then as before.
+Nerr: see NERR above (keep runtime\mods\Menyoo). Vodka: delete xinput1_4.dll and mods beside vodka.exe.
+
+
+ADDONS
+------
+
+Addons add their own pages to Kerosene's menu, under Addons on the main menu.
+
+- To install one, copy its .asi file into the mods folder in larp's folder (Nerr: runtime\mods; Vodka: the mods
+  folder beside vodka.exe), next to Kerosene.asi and ViceHook.dll.
+  Then start the game (or press Insert in game to reload plugins) and open Addons.
+- Addons > Addon Settings switches each addon on or off, shows if one has crashed, and has its
+  limits. An addon that crashes three times in 30 seconds is switched off until you switch it on.
+- To remove one, delete its .asi. Its saved settings are in Kerosene\addons\<its id>.
+- install.bat leaves your addons alone when you update Kerosene.
+- Only install addons you trust: an addon runs inside the game like any other mod.
+- Using and making addons: https://kerosene.gg/addons/
+
+
+IF THE MENU DOESN'T OPEN
+------------------------
+
+- The menu key under larp is F5 since Kerosene 0.9.1 (F7 is larp's first-person view). A menu_key=F7 saved by an
+  older Kerosene is changed back to automatic with a notification.
+- xinput1_4.dll must be in larp's bin folder (beside larp.exe), and ViceHook.dll in larp\mods,
+  not in bin.
+- mods\ViceHookLoader.log says whether the loader ran; mods\ViceHook.log what ViceHook found.
+  Include both when you report a problem. Under Nerr both are in Nerr-Windows-x64\runtime\mods,
+  under Vodka in the mods folder beside vodka.exe.
+- Vodka: the menu key is F4, and xinput1_4.dll must be beside vodka.exe, not in a bin folder.
+- larp stops with "GPU device removed" (exit -2005270523)? That is larp's own graphics, not
+  Kerosene. The fix is the NVIDIA driver setting 0x001abc0f: GIMZZY's play.cmd offers to set it;
+  for plain larp, the CNF announcement has the NVIDIA Profile Inspector steps. If larp's F9
+  panel shows video memory full, also lower stream_budget in its options.ini.
+
+
+STUCK IN FIRST PERSON?
+----------------------
+
+Before 0.9.1 Kerosene's menu key under larp was F7, which larp (4.3 and later) also uses for its first-person view,
+and larp saves that view in its own settings. If the game starts in first person, press F7 once (or switch
+First person off in larp's F10 menu). Kerosene's own First Person (Player page, F12 under larp) is a second way to
+the same view: use one of the two.
+
+
+IF EVERYTHING HAPPENS TWICE
+---------------------------
+
+Two cars per spawn, every message twice: there are two copies of Kerosene (or of ViceHook) in the game.
+install.bat moves extra copies out for you. Keep exactly one Kerosene.asi and one ViceHook.dll in the mods folder: an older Kerosene.asi kept under
+another name, or a menu repackaged from Kerosene, counts as a copy. From 0.9.1 only one copy runs: an
+older one is stopped, and a notification names its file so you can delete it. Menu Settings >
+Diagnostics > One Copy Check shows the state.
+
+
+GOOD TO KNOW
+------------
+
+- Rows marked EXP are experimental. Rows marked N/A can't work in this game build yet; the row
+  says what to use instead. Menu Settings > Diagnostics checks everything live.
+- Not affiliated with Rockstar Games or Take-Two Interactive. This zip contains no game files.
+- Licences for Kerosene, ViceHook and the data they use are in the "licenses" folder.
+
+Website:  https://kerosene.gg
+Source:   https://github.com/ACDevkit/Kerosene

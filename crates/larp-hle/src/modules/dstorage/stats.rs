@@ -37,13 +37,14 @@ pub(super) enum Served {
     Failed,
 }
 
-#[cfg(feature = "diagnostics")]
+// Sherex AMD (VIctory 8 GB): the counts run in every build (they cost an
+// `Instant::now` a phase and a push a request) and a worker says them every
+// ten seconds at info, so a release run shows where the loading time goes
+// (`LARP_DSTORAGE_STATS=0` turns them off). Diagnostics builds also say
+// them with the GPU side's report.
 pub(super) use on::*;
 
-#[cfg(not(feature = "diagnostics"))]
-pub(super) use off::*;
-
-#[cfg(not(feature = "diagnostics"))]
+#[allow(dead_code)]
 mod off {
     use super::{Phase, Served};
 
@@ -67,14 +68,15 @@ mod off {
     pub(crate) fn refused() {}
 }
 
-#[cfg(feature = "diagnostics")]
 mod on {
     use std::cell::Cell;
     use std::sync::Mutex;
     use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
     use std::time::Instant;
 
-    use super::super::{BCPACK, MEMORY_SOURCE, Request, ZLIB, store};
+    #[cfg(feature = "diagnostics")]
+    use super::super::store;
+    use super::super::{BCPACK, MEMORY_SOURCE, Request, ZLIB};
     use super::{Phase, Served};
 
     /// When a request or status entry was submitted.
@@ -145,6 +147,9 @@ mod on {
 
     /// A worker takes a request submitted at `queued`.
     pub(crate) fn started(queued: Stamp) {
+        if !on() {
+            return;
+        }
         push(&QUEUE_US, queued.0.elapsed().as_micros());
         SINCE.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(Instant::now);
     }
@@ -155,8 +160,31 @@ mod on {
             .push(us.min(u128::from(u32::MAX)) as u32);
     }
 
+    /// Sherex AMD (VIctory 8 GB): `LARP_DSTORAGE_STATS=0` turns the counts off.
+    fn on() -> bool {
+        static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        *ON.get_or_init(|| !matches!(std::env::var("LARP_DSTORAGE_STATS").as_deref().map(str::trim), Ok("0")))
+    }
+
+    /// Sherex AMD (VIctory 8 GB): the last line's time (ms since `EPOCH`).
+    static LAST_LINE_MS: AtomicU64 = AtomicU64::new(0);
+    static EPOCH: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+
+    /// Sherex AMD (VIctory 8 GB): every ten seconds, the worker that finishes a
+    /// request then says the lines ([`report`]).
+    fn report_when_due() {
+        let now = EPOCH.get_or_init(Instant::now).elapsed().as_millis() as u64;
+        let last = LAST_LINE_MS.load(Relaxed);
+        if now.saturating_sub(last) >= 10_000 && LAST_LINE_MS.compare_exchange(last, now, Relaxed, Relaxed).is_ok() {
+            report();
+        }
+    }
+
     /// A worker has run `request`.
     pub(crate) fn finished(request: &Request, served: Served) {
+        if !on() {
+            return;
+        }
         boundary(None);
         let spent = SPENT.replace([0; PHASES]);
         let options = request.options;
@@ -187,9 +215,13 @@ mod on {
         for (sum, ns) in PHASE_NS[served].iter().zip(spent) {
             sum.fetch_add(ns, Relaxed);
         }
+        report_when_due();
     }
 
     pub(crate) fn status_written(submitted: Stamp) {
+        if !on() {
+            return;
+        }
         push(&STATUS_US, submitted.0.elapsed().as_micros());
     }
 
@@ -254,7 +286,7 @@ mod on {
             .map(|k| format!("{} {} ({:.1} MB)", name(k), requests[k], mb(bytes[k])))
             .collect();
         let sources = SOURCES.each_ref().map(take);
-        tracing::debug!(
+        tracing::info!(
             "dstorage requests, last {seconds:.1} s: {} ({:.1} MB of destination; file sources {}, memory {}), \
              failed {}; by kind: {}",
             requests.iter().sum::<u64>(),
@@ -265,7 +297,7 @@ mod on {
             kinds.join(", ")
         );
         let sizes = BY_SIZE.each_ref().map(take);
-        tracing::debug!(
+        tracing::info!(
             "dstorage destination sizes: to 4 KiB {}, 4-16 KiB {}, 16-64 KiB {}, 64-256 KiB {}, 256 KiB-1 MiB {}, \
              1-4 MiB {}, 4-16 MiB {}, over 16 MiB {}",
             sizes[0], sizes[1], sizes[2], sizes[3], sizes[4], sizes[5], sizes[6], sizes[7]
@@ -293,13 +325,13 @@ mod on {
                 )
             })
             .collect();
-        tracing::debug!(
+        tracing::info!(
             "dstorage time per request, ms by phase (workers busy on average {:.2}): {}",
             busy as f64 / 1e9 / seconds,
             served.join("; ")
         );
         let (waiting, running) = super::super::depth_now();
-        tracing::debug!(
+        tracing::info!(
             "dstorage waits: in the queue {}; Submit to status entry {}; queue now {waiting} waiting, {running} \
              running, most waiting after a Submit {}; staging refusals {}",
             spread(&QUEUE_US),
@@ -307,6 +339,7 @@ mod on {
             take(&DEPTH),
             take(&REFUSED)
         );
+        #[cfg(feature = "diagnostics")]
         store::report();
     }
 }

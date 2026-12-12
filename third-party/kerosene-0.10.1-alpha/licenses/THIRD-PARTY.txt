@@ -1,0 +1,108 @@
+Third-party material in Kerosene
+================================
+
+ViceHook (MIT) - https://github.com/0x000NULL/vicehook
+  ViceHook.dll and, in the larp zip, bin\xinput1_4.dll (ViceHook's loader for larp) are built from the
+  larp-support branch of https://github.com/ACDevkit/vicehook: ViceHook 0.3.2 plus larp support
+  and SDL 3 pads, offered upstream as a pull request.
+  Licence: ViceHook-LICENSE.txt. Its own third-party notes: ViceHook-NOTICE.md.
+
+GTA VI NativeDB from ScriptHook VI (CC BY 4.0) - https://github.com/modpapi/scripthook-vi
+  Native names and signatures, through ViceHook's natives.h, compiled into Kerosene.asi.
+  https://creativecommons.org/licenses/by/4.0/
+
+Wallet method (MIT) - KillianG/gta6-mod-sdk (src/game/wallet.cpp) and letilav0/VISE
+  (plugins/vise-menu/src/scarlett_runtime.cpp). Add Cash / Set Cash follow their finding of how to reach the cash
+  inventory item through the game's own functions: the item, the buckets and the function addresses for game build
+  1.0.2.1, and KillianG's byte checks before any call. Kerosene's code (src/wallet.cpp) is its own.
+  https://github.com/KillianG/gta6-mod-sdk  https://github.com/letilav0/VISE
+
+Paying a character (GPL-3.0-or-later, used as research) - worldsmith by worldsmithh and the worldsmith contributors.
+  Also research for Criminal Profile: worldsmith's core/src/character.rs names the profile condition 3 Irredeemable
+  (found by Gamen0ut, pull request #55).
+  Add Cash (0.10.1) pays the character you control the way worldsmith documented: the character's own inventory,
+  credited through the game's own transaction call, which creates the cash item when there is none (so it works from
+  $0). The addresses for game build 1.0.2.1 were found by woxa99 (github.com/woxa99, pull request #20). No worldsmith
+  code is included; Kerosene's code (src/wallet.cpp) is its own.
+
+Vehicle unlock without the Key Cloner (MIT) - oakboat/gta6master (src/vehicle_spawn.cpp); letilav0/VISE does the same
+  (unlock_and_clear_hotwire). No Key Needed and Unlock (No Key) (0.10.1, from Gamen0ut's pull request #54) make the
+  calls gta6master's unlocked spawn makes: lock state 1 through 0xF8A2AA2669087595, then 0xE0EF4FFB6A7C23C7 and
+  0xEF7185CF3B34C7C6 with FALSE to clear the two immobilizer bits. Kerosene's code (src/nokey.cpp) is its own.
+  https://github.com/oakboat/gta6master
+
+Fuel natives (MIT) - letilav0/VISE (docs/re-deep/vehicle-physics-controls-1.0.2.1.md)
+  Refuel and Infinite Fuel (0.10.1, pull request #54) use the natives and argument meanings VISE records for game build
+  1.0.2.1: _SET_PETROL_LEVEL_FRACTION 0x27AF2B2CB362AC7B, _SET_MIN_PETROL_LEVEL_FRACTION 0x6B5AE56CDDA2D72A and
+  _GET_VEHICLE_PETROL_CAPACITY_AND_LEVEL 0x9D3825FF88C2ACF0. Kerosene's code (src/fuel.cpp) is its own.
+  https://github.com/letilav0/VISE
+
+Relationship and Criminal Profile (MIT) - oakboat/gta6master (src/player_progress.cpp)
+  Relationship (0.10.1, pull request #57) sets Jason and Lucia's relationship the way gta6master does: the relationship
+  object's range widened for the set call and put back at once, then the matching grade. Criminal Profile (pull requests
+  #35 and #55) picks gta6master's scores for each profile (0, -26, -56, -85). Kerosene's code (src/relationship.cpp,
+  src/criminal.cpp) is its own. The name of the Irredeemable condition (3) is from worldsmith (above).
+
+Weapon carry limits (MIT) - letilav0/VISE (docs/re-deep/inventory-weapons-combat-1.0.2.1) and KillianG/gta6-cheat-menu.
+  Loadouts and the lab's carry commands use VISE's finding of the weapon give request and the carry-limit fields
+  for game build 1.0.2.1 (CInventory + 0x190: long guns +0x234, handguns +0x238, the third kind +0x244), and
+  KillianG's notes on what the game does with a weapon past the limit. Rechecked against the game exe; Kerosene's
+  code (src/weapons.cpp, src/carry.cpp) is its own. https://github.com/letilav0/VISE  https://github.com/KillianG/gta6-cheat-menu
+
+First-person view method (MIT) - ChuangHoward902/first-person-native
+  First Person uses its finding for game build 1.0.2.1: the camera component's view-mode fields (+0x98 current,
+  +0xA8 requested, 2 = first person) and the call at RVA 0x4224457 that passes the component to the view-mode
+  switch. Kerosene's code (src/firstperson.cpp) is its own. https://github.com/ChuangHoward902/first-person-native
+
+Clear Area flags (MIT) - oakboat/gta6master (src/game_features.cpp, src/world_features.cpp)
+  World > Clear Area passes CLEAR_AREA the flags 0x0B5C0583 that gta6master passes (taken there from a reference
+  trainer), and Pedestrian Density also holds the ambient ped density native 0x1DF591DA54F2AAC0 as gta6master does.
+  Kerosene's code (src/world.cpp) is its own. https://github.com/oakboat/gta6master
+
+Character Looks method (GPL-3.0-or-later) - Sweet-Victory/protagonist-swap-mod (alpha 2.0, source/src/wears.rs)
+  Character Looks (pull request #26, by dschmidt10) follows its finding of which game routines put a ped into one of
+  its model's looks, and in which order, for game build 1.0.2.1: the default look (RVA 0x5B56080), the outfit record
+  and its stamp (0x2778940, +0x3D8) and DirectEquipItem in its whole-look mode (0x19E4E60). Rechecked against the game
+  exe; no code of the mod is included. Kerosene's code (src/looks.cpp) is its own.
+  https://github.com/Sweet-Victory/protagonist-swap-mod
+
+Body Shape method (GPL-3.0-or-later) - Modmee Character Editor by Modmee, built on the research of KLVS and Z-ROX
+  https://github.com/Modmee/modmee-character-editor
+  Wardrobe > Body Shape follows its method, used with its author's permission, for game build 1.0.2.1: the body-control
+  store (ped +0x9C ECS id, the entity look-up 0x04D9FA40, the component type globals 0x0ABC3B18, 0x099A9FE8 and
+  0x0A95DF30, the control list, count and values at +0x20, +0x50 and +0x68), the setter 0x04F95310, the size slots,
+  the skeleton-posing routine 0x04DA5740 and its bone, position, rotation and update routines (0x000746E0, 0x04FB4F10,
+  0x05129280, 0x04DA4DB0), the pose and copy jobs (0x048AB3F0, 0x048ADB00) behind standing height, and the face, fit and
+  bounce bones. Every routine's first bytes were rechecked against the game exe; Kerosene's code (src/bodyshape.cpp) is
+  its own.
+  Credit: KLVS and Z-ROX. The method and data the Modmee Character Editor is built on (the body-control store chain,
+  the setter and the bone look-up) are from Z-ROX, by KLVS and the Z-ROX contributors (GPL-3.0-or-later), whose
+  attribution notice is kept here as it asks:
+    Z-ROX (this menu, its features, its loader and settings window, and the tables and addresses worked out for it)
+    is by KLVS and the Z-ROX contributors. It is built on an upstream open framework, whose own copyright and licence
+    notices stay in place. Licence: GPL-3.0-or-later.
+    Additional term (GPL-3.0 section 7(b): preservation of author attributions): every copy, port, translation,
+    adaptation or other work that takes code, tables, addresses or texts from this source must keep this notice and
+    must visibly credit "KLVS and Z-ROX" in its documentation and in its about/credits text. No exceptions.
+  The names of the game's body controls (the Body Shape slider labels) come from SixNG by holdmysocks
+  (crates/sixng-core/src/bodyshape.rs, GPL-3.0), the library behind OpenVI by TheoBIET (GPL-3.0).
+
+Model names (MIT) - ViceViewerVI / OpenVI-CE public GTA VI name list.
+  Kerosene\vehicles.txt and Kerosene\peds.txt.
+
+Blip natives and names (MIT) - openrage, https://github.com/ragetools/openrage
+  Game Minimap Blips use what openrage's GTA VI NativeDB and name lists (assets/gta6_script_names) record for
+  game build 1.0.2.1: the blip natives' arguments as the game's scripts pass them, and the blip style, icon and
+  modifier names Kerosene hashes. No openrage code is included.
+
+MinHook (BSD 2-Clause) - https://github.com/TsudaKageyu/minhook
+  Linked into ViceHook.dll. Copyright (C) 2009-2017 Tsuda Kageyu.
+
+GTA VI, Grand Theft Auto and Vice City are trademarks of Take-Two Interactive. Kerosene is not
+affiliated with or endorsed by Rockstar Games or Take-Two. No game code, data or assets are included.
+
+GTA VI Landmarks Data (CC BY 4.0)
+  Copyright (C) 2025-2026 GTADB.ORG and contributors - https://map.gtadb.org
+  Used for: the positions in Kerosene\locations.txt.
+  Changes: reformatted for Kerosene, regions and categories added, only places with a position kept.
+  License: https://creativecommons.org/licenses/by/4.0/

@@ -334,6 +334,7 @@ const MANAGED_LARP_ENV_KEYS: &[&str] = &[
     "LARP_MIP_BIAS",
     "LARP_DSTORAGE_CACHE_GB",
     "LARP_MENU_LANG",
+    "LARP_PROMPTS",
 ];
 
 /// Sherex AMD: the `LARP_*` variables `sherex_amd_env` sets on every launch (the configuration
@@ -358,6 +359,10 @@ const SHEREX_LARP_ENV_KEYS: &[&str] = &[
     "LARP_RESIDENCY_ALIAS_POOL",
     "LARP_BORDERLESS_STRETCH",
     "LARP_BORDERLESS_CROP",
+    "LARP_DSTORAGE_WORKERS",
+    "LARP_DSTORAGE_RAM_MB",
+    "LARP_VRAM_RESERVE_PCT",
+    "LARP_AUTO_TEXTURES",
 ];
 
 /// A `LARP_*` variable (its name in upper case) the launcher owns: cleared before each launch
@@ -599,6 +604,10 @@ fn prepare_command(config: &Config, root: &Path, kind: Kind) -> Result<Command> 
     if let Some(cap) = launch.dstorage_cache_gb {
         child.env("LARP_DSTORAGE_CACHE_GB", cap.to_string());
     }
+    // Sherex AMD 1.16.28: the button prompts ("auto" leaves the engine's own choice).
+    if let Some(style) = prompts_style(&launch.prompts) {
+        child.env("LARP_PROMPTS", style);
+    }
     sherex_amd_env(&mut child, launch);
     if kind == Kind::Shaders {
         return Ok(child);
@@ -611,7 +620,7 @@ fn prepare_command(config: &Config, root: &Path, kind: Kind) -> Result<Command> 
         .args(["--console", &launch.console]);
     for (flag, value) in [
         ("--stream-budget", stream_budget(launch.stream_budget, crate::hardware::detect().vram())),
-        ("--card-budget", launch.card_budget),
+        ("--card-budget", card_budget(launch.card_budget, crate::hardware::detect().vram())),
     ] {
         if let Some(value) = value {
             child.arg(flag).arg(value.to_string());
@@ -629,10 +638,39 @@ fn small_card(vram: usize) -> bool {
     vram == 0 || vram < 10 << 30
 }
 
-/// Sherex AMD: the stream budget: the one chosen, else 2500 MB on a card under 10 GB (the
-/// engine's automatic one filled an 8 GB card to 8.1-8.8 GB on a 6.9 GB budget), else automatic.
+/// Sherex AMD: the stream budget: the one chosen, else 2800 MB on a card under 10 GB (the
+/// engine's automatic one filled an 8 GB card to 8.1-8.8 GB on a 6.9 GB budget; 1.16.28: 2500 left
+/// the title thinning its own textures, 3200 overflowed in Vice City; 2800 measured best on an
+/// RX 6600, 12/12 tests 23-30), else automatic.
 fn stream_budget(chosen: Option<u64>, vram: usize) -> Option<u64> {
-    chosen.or_else(|| small_card(vram).then_some(2500))
+    chosen.or_else(|| small_card(vram).then_some(2800))
+}
+
+/// Sherex AMD 1.16.28: the card budget: the one chosen, else 6500 MB on an 8 GB card (DXGI gives
+/// 7-9 GiB; the system's own budget there is ~6.9-7.0 GB, so the layer keeps a margin for OBS, the
+/// desktop and the driver; RX 6600, 12/12 tests 16-30), else the system's.
+fn card_budget(chosen: Option<u64>, vram: usize) -> Option<u64> {
+    const GIB: usize = 1 << 30;
+    chosen.or_else(|| (7 * GIB..9 * GIB).contains(&vram).then_some(6500))
+}
+
+/// Sherex AMD 1.16.28: `LARP_PROMPTS` for the launcher's choice, `None` for the engine's own.
+fn prompts_style(choice: &str) -> Option<&'static str> {
+    match choice.trim().to_ascii_lowercase().as_str() {
+        "playstation" | "ps" => Some("playstation"),
+        "xbox" => Some("xbox"),
+        "keys" | "keyboard" => Some("keys"),
+        _ => None,
+    }
+}
+
+/// Sherex AMD 1.16.28: the disk readers the engine uses (`LARP_DSTORAGE_WORKERS`): half the
+/// logical processors, 2 to 8. VODKA 0.6.2 left 2 on a 6-core/12-thread CPU, which could not
+/// keep up driving fast (blurry textures, the game holding the player until the area loaded);
+/// 6 there measured best on a Ryzen 5 5600G (12/12 tests 25-31: 4 and 6 better than 2, the CPU
+/// then at 80-96%).
+fn dstorage_workers(logical: usize) -> usize {
+    (logical / 2).clamp(2, 8)
 }
 
 /// Sherex AMD: the ray-traced options at their lowest, with "Desativar ray tracing".
@@ -753,6 +791,27 @@ fn sherex_amd_env(child: &mut Command, launch: &config::LaunchOptions) {
     if (small && !launch.water_fix) || launch.vram_saver {
         child.env("LARP_ALIAS_OVERLAP_LIMIT", "0");
     }
+    // Sherex AMD 1.16.28: the configuration measured on an RX 6600 8 GB + Ryzen 5 5600G + 16 GB
+    // (12/12 tests 16-30). A value in the launcher's own environment wins (tests).
+    let own = |key: &str, value: String| std::env::var(key).unwrap_or(value);
+    let hw = crate::hardware::detect();
+    child.env(
+        "LARP_DSTORAGE_WORKERS",
+        own("LARP_DSTORAGE_WORKERS", dstorage_workers(hw.logical_cores()).to_string()),
+    );
+    // With 16 GB of RAM the readers' 1.5 GB copy in the PC's memory pushed the game to the disk:
+    // 1-3 s stops at every new area (test 21); without it, none over 1 s (test 22).
+    let ram = crate::hardware::total_ram();
+    if ram != 0 && ram < 20 << 30 {
+        child.env("LARP_DSTORAGE_RAM_MB", own("LARP_DSTORAGE_RAM_MB", "0".into()));
+    }
+    if small {
+        // The card's memory reserved for the game (`SetVideoMemoryReservation`, 85 % of its budget).
+        child.env("LARP_VRAM_RESERVE_PCT", own("LARP_VRAM_RESERVE_PCT", "85".into()));
+        // The streaming pressure at the system's budget (the engine's valve) takes the place of the
+        // automatic texture levels, which held every texture 2-3 levels down ("massinha").
+        child.env("LARP_AUTO_TEXTURES", own("LARP_AUTO_TEXTURES", "0".into()));
+    }
     // Ray tracing held back on the first frames of each entry into the world (AMD cards hung there).
     child.env("LARP_RT_HOLD_FRAMES", launch.rt_hold_frames.unwrap_or(300).to_string());
     // Exclusive fullscreen, which the driver's Radeon Super Resolution needs (off: the F10
@@ -765,6 +824,74 @@ fn sherex_amd_env(child: &mut Command, launch: &config::LaunchOptions) {
     if launch.exclusive_fullscreen {
         child.env("LARP_DISPLAY_MODE", "exclusive");
     }
+}
+
+/// Sherex AMD 1.16.28: the Kerosene the package carries (`kerosene\`: `bin\xinput1_4.dll`, its
+/// loader, and `mods\`), and the file the launcher leaves in `mods\` beside vodka.exe when it put
+/// Kerosene there.
+const KEROSENE_DIR: &str = "kerosene";
+const KEROSENE_MARK: &str = "Kerosene-pelo-launcher.txt";
+
+/// Sherex AMD 1.16.28: puts the package's Kerosene beside vodka.exe (in `root`) when `on`, and takes
+/// away what the launcher put there when not: a Kerosene installed by hand (no mark) is left as it
+/// is, and an `xinput1_4.dll` of another mod is moved to `kerosene-backup\` first. What it did, to
+/// say in the launcher's log, `None` for nothing.
+fn sync_kerosene(root: &Path, on: bool) -> Option<String> {
+    let source = root.join(KEROSENE_DIR);
+    let mods = root.join("mods");
+    let mark = mods.join(KEROSENE_MARK);
+    let loader = root.join("xinput1_4.dll");
+    let ours = source.join("bin").join("xinput1_4.dll");
+    if !on {
+        if !mark.is_file() {
+            return None;
+        }
+        let same = fs::read(&loader).ok().zip(fs::read(&ours).ok()).is_some_and(|(a, b)| a == b);
+        if same {
+            let _ = fs::remove_file(&loader);
+        }
+        let _ = fs::remove_file(mods.join("Kerosene.asi"));
+        let _ = fs::remove_file(mods.join("ViceHook.dll"));
+        let _ = fs::remove_dir_all(mods.join("Kerosene"));
+        let _ = fs::remove_file(&mark);
+        return Some("Kerosene: desligado (tirado da pasta do jogo).".into());
+    }
+    if !ours.is_file() {
+        return Some("Kerosene: ligado, mas esta versão não tem a pasta kerosene ao lado do vodka.exe.".into());
+    }
+    let installed = mark.is_file()
+        && loader.is_file()
+        && mods.join("Kerosene.asi").is_file()
+        && fs::read(&loader).ok() == fs::read(&ours).ok();
+    if installed {
+        return None;
+    }
+    if loader.is_file() && !mark.is_file() && fs::read(&loader).ok() != fs::read(&ours).ok() {
+        let backup = root.join("kerosene-backup");
+        let _ = fs::create_dir_all(&backup);
+        let _ = fs::rename(&loader, backup.join("xinput1_4.dll"));
+    }
+    let copied = fs::copy(&ours, &loader).is_ok() && copy_tree(&source.join("mods"), &mods).is_ok();
+    if !copied {
+        return Some("Kerosene: não deu para copiar para a pasta do jogo (feche o jogo e tente de novo).".into());
+    }
+    let _ = fs::write(&mark, "Kerosene posto pelo launcher do Sherex AMD (opção Kerosene). Desligue a opção para tirar.\r\n");
+    Some("Kerosene: ligado (menu no jogo: controle RB + seta esquerda, teclado F4).".into())
+}
+
+/// Sherex AMD 1.16.28: copies the folder `from` into `to`, file by file, over what is there.
+fn copy_tree(from: &Path, to: &Path) -> std::io::Result<()> {
+    fs::create_dir_all(to)?;
+    for entry in fs::read_dir(from)? {
+        let entry = entry?;
+        let target = to.join(entry.file_name());
+        if entry.file_type()?.is_dir() {
+            copy_tree(&entry.path(), &target)?;
+        } else {
+            fs::copy(entry.path(), target)?;
+        }
+    }
+    Ok(())
 }
 
 /// Sherex AMD: `SCAN <done>/<total>`, the bytes of game files read before the count.
@@ -1041,6 +1168,9 @@ impl Runner {
             Kind::Play => {
                 warn_foreign_shaders(config, root, output);
                 ensure_nvprofile(&config.paths.larp_exe, root, output);
+                if let Some(text) = sync_kerosene(root, config.launch.kerosene) {
+                    output.message(&text);
+                }
             }
             Kind::Shaders => {
                 warn_foreign_shaders(config, root, output);
@@ -1622,6 +1752,57 @@ mod tests {
         for key in &set {
             assert!(is_managed_larp_env(key), "{key} is set by prepare_command but not managed");
         }
+    }
+
+    #[test]
+    fn the_1_16_28_defaults_for_small_cards() {
+        const GIB: usize = 1 << 30;
+        assert_eq!(stream_budget(None, 8 * GIB - (200 << 20)), Some(2800));
+        assert_eq!(stream_budget(Some(3000), 8 * GIB), Some(3000));
+        assert_eq!(stream_budget(None, 16 * GIB), None);
+        assert_eq!(card_budget(None, 8 * GIB - (200 << 20)), Some(6500));
+        assert_eq!(card_budget(None, 6 * GIB), None);
+        assert_eq!(card_budget(None, 12 * GIB), None);
+        assert_eq!(card_budget(Some(6000), 8 * GIB), Some(6000));
+        assert_eq!(dstorage_workers(12), 6);
+        assert_eq!(dstorage_workers(4), 2);
+        assert_eq!(dstorage_workers(32), 8);
+        assert_eq!(prompts_style("auto"), None);
+        assert_eq!(prompts_style("PlayStation"), Some("playstation"));
+        assert_eq!(prompts_style("xbox"), Some("xbox"));
+        assert_eq!(prompts_style("keys"), Some("keys"));
+    }
+
+    #[test]
+    fn kerosene_goes_in_and_out_and_a_hand_install_stays() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        let src = root.join(KEROSENE_DIR);
+        fs::create_dir_all(src.join("bin")).unwrap();
+        fs::create_dir_all(src.join("mods").join("Kerosene")).unwrap();
+        fs::write(src.join("bin").join("xinput1_4.dll"), b"kerosene loader").unwrap();
+        fs::write(src.join("mods").join("Kerosene.asi"), b"asi").unwrap();
+        fs::write(src.join("mods").join("ViceHook.dll"), b"hook").unwrap();
+        fs::write(src.join("mods").join("Kerosene").join("peds.txt"), b"peds").unwrap();
+        // Off with nothing there: nothing happens.
+        assert_eq!(sync_kerosene(root, false), None);
+        // Another mod's loader: moved aside, then ours goes in.
+        fs::write(root.join("xinput1_4.dll"), b"other mod").unwrap();
+        assert!(sync_kerosene(root, true).is_some());
+        assert_eq!(fs::read(root.join("xinput1_4.dll")).unwrap(), b"kerosene loader");
+        assert_eq!(fs::read(root.join("kerosene-backup").join("xinput1_4.dll")).unwrap(), b"other mod");
+        assert!(root.join("mods").join("Kerosene").join("peds.txt").is_file());
+        // On again: already there.
+        assert_eq!(sync_kerosene(root, true), None);
+        // Off: what the launcher put there goes.
+        assert!(sync_kerosene(root, false).is_some());
+        assert!(!root.join("xinput1_4.dll").exists());
+        assert!(!root.join("mods").join("Kerosene.asi").exists());
+        // A Kerosene put there by hand (no mark) stays when the option is off.
+        fs::write(root.join("xinput1_4.dll"), b"kerosene loader").unwrap();
+        fs::write(root.join("mods").join("Kerosene.asi"), b"asi").unwrap();
+        assert_eq!(sync_kerosene(root, false), None);
+        assert!(root.join("xinput1_4.dll").is_file());
     }
 
     #[test]

@@ -63,6 +63,10 @@ export interface LaunchOptions {
   waterFix: boolean
   /** Sherex AMD: a picture of another aspect than the monitor's: 'stretch', 'crop' or 'bars'. */
   fillScreen: string
+  /** Sherex AMD 1.16.28: the button prompts, LARP_PROMPTS: 'auto', 'playstation', 'xbox' or 'keys'. */
+  prompts: string
+  /** Sherex AMD 1.16.28: the bundled Kerosene mod menu beside vodka.exe. */
+  kerosene: boolean
 }
 
 export interface Theme {

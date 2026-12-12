@@ -82,6 +82,28 @@ impl Hardware {
     pub fn vram(&self) -> usize {
         self.vram_bytes.unwrap_or(0)
     }
+
+    /// Sherex AMD 1.16.28: the PC's logical processors.
+    pub fn logical_cores(&self) -> usize {
+        self.logical_cores
+    }
+}
+
+/// Sherex AMD 1.16.28: the PC's memory in bytes (0 when Windows gives none).
+#[cfg(windows)]
+pub fn total_ram() -> u64 {
+    use windows::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
+    let mut status = MEMORYSTATUSEX { dwLength: std::mem::size_of::<MEMORYSTATUSEX>() as u32, ..Default::default() };
+    // SAFETY: a sized structure the call fills.
+    match unsafe { GlobalMemoryStatusEx(&mut status) } {
+        Ok(()) => status.ullTotalPhys,
+        Err(_) => 0,
+    }
+}
+
+#[cfg(not(windows))]
+pub fn total_ram() -> u64 {
+    0
 }
 
 /// Sherex AMD: the first hardware adapter's vendor, device and user-mode driver version

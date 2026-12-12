@@ -93,11 +93,11 @@ pub struct LaunchOptions {
     /// game's resolution, which the driver's Radeon Super Resolution needs to scale it. Off: the
     /// borderless window, which RSR does not see.
     pub exclusive_fullscreen: bool,
-    /// Sherex AMD: ray tracing off in the whole game (`LARP_RT=off`, rays against an empty
-    /// structure: no BVH builds, no structure memory on the card), and the F10 ray-traced
-    /// options at their lowest. Not offered since 1.15.28: an AMD card hung at the first frames
-    /// that traced (an RX 6600, 4 times in 4); a saved one is turned off at the load
-    /// ([`Config::load`]), and the player's own ray-tracing values come back.
+    /// Sherex AMD: ray tracing off in the whole game (`LARP_RT=off`, rays against one instance
+    /// 10 000 km out: no BVH builds of the title's, no structure memory on the card), and the F10
+    /// ray-traced options at their lowest. Hidden in 1.15.28 (an RX 6600 hung at the first frames
+    /// that traced, with an empty top level); offered again in 1.16.28 as experimental, with the
+    /// far instance (6 minutes without a hang on an RX 6600).
     pub rt_off: bool,
     /// Sherex AMD: the alias pool's resources share more memory on the card
     /// (`LARP_ALIAS_OVERLAP_LIMIT=0`: 512 instead of ~1,330 MB on an 8 GB card), which can bring
@@ -115,6 +115,16 @@ pub struct LaunchOptions {
     /// `LARP_BORDERLESS_CROP=1`) or "bars" (its aspect, black bars around). "stretch" by default
     /// (since 1.14.28).
     pub fill_screen: String,
+    /// Sherex AMD 1.16.28: the on-screen button prompts (`LARP_PROMPTS`): "auto" (the last device
+    /// used: PlayStation symbols for a DualShock 4 or DualSense read by the engine, Xbox for an
+    /// XInput pad, key caps for the keyboard), "playstation" (always: a DualShock through
+    /// DS4Windows or Steam shows as an Xbox pad), "xbox" or "keys".
+    pub prompts: String,
+    /// Sherex AMD 1.16.28: the Kerosene mod menu (MIT, ACDevkit), shipped in the package's
+    /// `kerosene` folder and put beside vodka.exe while this is on (`process::sync_kerosene`):
+    /// `xinput1_4.dll` and `mods\`. Off by default; turned off, only what the launcher put there
+    /// goes (a Kerosene installed by hand stays).
+    pub kerosene: bool,
 }
 
 /// Sherex AMD: see [`LaunchOptions::sherex_defaults`].
@@ -164,6 +174,8 @@ impl Default for LaunchOptions {
             vram_saver: false,
             water_fix: false,
             fill_screen: "stretch".into(),
+            prompts: "auto".into(),
+            kerosene: false,
         }
     }
 }
@@ -286,11 +298,6 @@ impl Config {
                 }
                 if config.launch.rt != "hardware" {
                     config.launch.rt = "hardware".into();
-                    dirty = true;
-                }
-                // Sherex AMD: "Desativar ray tracing" hung AMD cards (`LaunchOptions::rt_off`).
-                if config.launch.rt_off {
-                    config.launch.rt_off = false;
                     dirty = true;
                 }
                 dirty |= migrate_sherex_defaults(&mut config.launch);
@@ -582,7 +589,8 @@ mod tests {
     }
 
     #[test]
-    fn a_saved_rt_off_is_turned_off() {
+    fn a_saved_rt_off_stays_and_the_new_options_have_defaults() {
+        // Sherex AMD 1.16.28: ray tracing off is offered again (experimental).
         let dir = tempfile::tempdir().unwrap();
         fs::write(
             dir.path().join("launcher-config.json"),
@@ -590,7 +598,9 @@ mod tests {
         )
         .unwrap();
         let loaded = Config::load(dir.path()).unwrap();
-        assert!(!loaded.launch.rt_off);
+        assert!(loaded.launch.rt_off);
+        assert_eq!(loaded.launch.prompts, "auto");
+        assert!(!loaded.launch.kerosene);
     }
 
     #[test]

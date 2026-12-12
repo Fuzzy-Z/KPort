@@ -6,8 +6,8 @@
     {
       "when": { "vendor": "amd", "maxVramGb": 8 },
       "version": "",
-      "whyPt": "A versão mais nova: ajustada e testada numa RX 6600 de 8 GB (orçamento de streaming de 2500 MB, cache do DirectStorage na RAM).",
-      "whyEn": "The newest version: tuned and tested on an 8 GB RX 6600 (2500 MB streaming budget, DirectStorage cache in RAM)."
+      "whyPt": "A versão mais nova: ajustada e testada numa RX 6600 de 8 GB (orçamento de streaming de 2800 MB, 6 leitores de disco, válvula da VRAM).",
+      "whyEn": "The newest version: tuned and tested on an 8 GB RX 6600 (2800 MB streaming budget, 6 disk readers, VRAM valve)."
     },
     {
       "when": { "vendor": "amd" },

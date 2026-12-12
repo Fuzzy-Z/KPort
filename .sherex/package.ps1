@@ -60,6 +60,16 @@ foreach ($dir in 'D3D12', 'fsr', 'licencas') {
     New-Item -ItemType Directory (Join-Path $pkg $dir) | Out-Null
     Copy-Item (Join-Path $from '*') (Join-Path $pkg $dir) -Recurse
 }
+# Sherex AMD 1.16.28: the Kerosene mod menu (MIT), which the launcher's "Kerosene" option puts beside
+# vodka.exe (launcher process.rs sync_kerosene); its licences go with the others.
+$kerosene = Get-ChildItem (Join-Path $root 'third-party') -Directory -Filter 'kerosene-*' | Sort-Object Name | Select-Object -Last 1
+if (-not $kerosene) { throw 'Falta third-party\kerosene-*.' }
+New-Item -ItemType Directory (Join-Path $pkg 'kerosene') | Out-Null
+foreach ($part in 'bin', 'mods') { Copy-Item (Join-Path $kerosene.FullName $part) (Join-Path $pkg 'kerosene') -Recurse }
+Get-ChildItem (Join-Path $kerosene.FullName 'licenses') -File | ForEach-Object {
+    $licence = if ($_.Name -like 'Kerosene-*') { $_.Name } else { "Kerosene-" + $_.Name }
+    Copy-Item $_.FullName (Join-Path $pkg ("licencas\" + $licence))
+}
 # VODKA's licence carries the base it is: one, for this one.
 Get-ChildItem (Join-Path $pkg 'licencas') -Filter 'VODKA-*-GPL-3.0-LICENSE.txt' | Remove-Item -Force
 Copy-Item (Join-Path $root 'LICENSE') (Join-Path $pkg "licencas\VODKA-$VodkaBase-GPL-3.0-LICENSE.txt")

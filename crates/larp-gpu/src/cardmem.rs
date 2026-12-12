@@ -33,8 +33,10 @@
 //!   stream budget: that budget stepped down while the world ran had the
 //!   title retry refused loads tens of thousands of times a frame and shed
 //!   slowly, so nothing here moves it; the player can ask for coarser
-//!   streamed textures (the texture detail, [`ask_texture_drop`]), which the
-//!   title then streams by its own level choice;
+//!   streamed textures (the texture detail, [`ask_texture_drop`]), and the
+//!   streaming pressure ([`StreamPressure`]) thins far textures first while the
+//!   pool refuses or the card is past its target, which the title then
+//!   streams by its own level choice;
 //! - the rest is required and is never refused.
 //!
 //! What was given up is counted in every build and said with the account's
@@ -117,10 +119,11 @@ pub(crate) struct Figures {
 }
 
 impl Figures {
-    /// What the layer aims to stay under: the budget less a sixteenth of
-    /// it, at least [`MARGIN_LEAST`].
+    /// What the layer aims to stay under: the budget less a thirty-second
+    /// of it, at least [`MARGIN_LEAST`].
+    /// (LarpCity PR #5691.)
     pub(crate) fn target(&self) -> u64 {
-        self.budget.saturating_sub((self.budget / 16).max(MARGIN_LEAST))
+        self.budget.saturating_sub((self.budget / 32).max(MARGIN_LEAST))
     }
 
     /// The free space the streamed textures' heaps are held at while the
@@ -149,8 +152,12 @@ impl Figures {
 const HEAP_FREE_LEAST: u64 = 64 << 20;
 const HEAP_FREE_MOST: u64 = 256 << 20;
 
-/// The least margin between the budget and the target.
-const MARGIN_LEAST: u64 = 256 << 20;
+/// The least margin between the budget and the target. (A sixteenth of the
+/// budget, at least 256 MB, held a 6 GB card at 4.7-4.8 GB of a budget of
+/// 5226 MB that never moved, with streamed textures thinned for want of
+/// room.)
+/// (LarpCity PR #5691.)
+const MARGIN_LEAST: u64 = 160 << 20;
 /// The bounds of [`Figures::reserve`].
 const RESERVE_LEAST: u64 = 256 << 20;
 const RESERVE_MOST: u64 = 1 << 30;
@@ -345,6 +352,12 @@ fn auto_textures_enabled() -> bool {
 /// its own choice, so the card's memory and the PC's both shrink; nothing is
 /// moved to the PC's memory. The player's choice holds where it drops more.
 pub(crate) fn pressure_second() {
+    // Sherex AMD (VIctory 8 GB): the reservation of the card's memory (`LARP_VRAM_RESERVE_PCT`,
+    // nothing unless it is set).
+    if let (Some(f), Some(h)) = (figures(), crate::host::host()) {
+        h.reserve_video_memory(f.budget);
+    }
+    let shared_held = shared_rising();
     if !auto_textures_enabled() || !TEXTURE_DROP_PLACED.load(Relaxed) {
         return;
     }
@@ -354,6 +367,18 @@ pub(crate) fn pressure_second() {
     let mut p = PRESSURE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     let player = (TEXTURE_DROP.load(Relaxed) as u32).min(MOST_TEXTURE_DROP);
     let Some(next) = pressure_step(&mut p, f, auto, player, large) else { return };
+    // Sherex AMD (VIctory 8 GB): no level back while the system is moving the game's memory to the
+    // PC's (`LARP_SHARED_GUARD`, [`shared_rising`]): the textures given back would push more out.
+    if next < auto && shared_held {
+        tracing::info!(
+            used_mb = f.used >> 20,
+            target_mb = f.target() >> 20,
+            "card memory: room again, but the PC's memory shared with the card grew lately: the streamed textures \
+             stay {} levels below the title's choice (LARP_SHARED_GUARD)",
+            texture_drop()
+        );
+        return;
+    }
     AUTO_DROP.store(u64::from(next), Relaxed);
     tracing::info!(
         used_mb = f.used >> 20,
@@ -365,6 +390,368 @@ pub(crate) fn pressure_second() {
         texture_drop(),
         TEXTURE_DROP.load(Relaxed)
     );
+}
+
+/// Sherex AMD (VIctory 8 GB): the seconds [`shared_rising`] looks back over.
+const SHARED_WINDOW: usize = 120;
+/// What the PC's shared memory in use must grow by over [`SHARED_WINDOW`] for [`shared_rising`].
+const SHARED_RISE: u64 = 192 << 20;
+/// How long, in seconds, [`shared_rising`] holds after the growth was last seen.
+const SHARED_HOLD: u64 = 300;
+
+struct SharedWatch {
+    samples: std::collections::VecDeque<u64>,
+    tick: u64,
+    hold_until: u64,
+}
+
+static SHARED_WATCH: Mutex<SharedWatch> =
+    Mutex::new(SharedWatch { samples: std::collections::VecDeque::new(), tick: 0, hold_until: 0 });
+
+/// Sherex AMD (VIctory 8 GB): `LARP_SHARED_GUARD=1` (off unless set), once a second: whether this
+/// process' use of the PC's memory shared with the card grew by [`SHARED_RISE`] or more over the
+/// last [`SHARED_WINDOW`] seconds, or did within the last [`SHARED_HOLD`]: the system moving the
+/// game's memory off the card (RX 6600: 1.47 -> 2.59 GB in 20 minutes, the frames waiting 3.5 -> 22
+/// ms for the card, and none of it came back). The layer's own upload heaps and the title's
+/// write-combined heap lie there too, but they are made at the start and stay.
+fn shared_rising() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    let on = *ON.get_or_init(|| {
+        std::env::var("LARP_SHARED_GUARD").is_ok_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "on"))
+    });
+    if !on {
+        return false;
+    }
+    let Some(shared) = crate::host::host().and_then(|h| h.video_memory()).map(|m| m[3]) else { return false };
+    let mut w = SHARED_WATCH.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    w.tick += 1;
+    w.samples.push_back(shared);
+    while w.samples.len() > SHARED_WINDOW {
+        w.samples.pop_front();
+    }
+    let least = w.samples.iter().copied().min().unwrap_or(shared);
+    if shared > least.saturating_add(SHARED_RISE) {
+        if w.tick >= w.hold_until {
+            tracing::info!(
+                shared_mb = shared >> 20,
+                least_mb = least >> 20,
+                "card memory: the PC's memory shared with the card grew {} MB in {} s: the system is moving the \
+                 game's memory off the card (LARP_SHARED_GUARD holds the texture level for {} s)",
+                (shared - least) >> 20,
+                w.samples.len(),
+                SHARED_HOLD
+            );
+        }
+        w.hold_until = w.tick + SHARED_HOLD;
+    }
+    w.tick < w.hold_until
+}
+
+/// The levels below the title's choice for a texture the title put in
+/// `band` (0 the coarsest, 3 the finest and nearest): the player's texture
+/// detail, or the streaming pressure's where that asks for more
+/// ([`StreamPressure`]). Called at every band the title chooses; the pressure is
+/// stepped by the frame ([`pressure_tick`]), not here: the title chooses
+/// bands only when it looks at a texture again, which may be seldom.
+/// (LarpCity PR #5691.)
+pub fn band_drop(band: u32) -> u32 {
+    BAND_CALLS.fetch_add(1, Relaxed);
+    texture_drop().max(adaptive_drop(PRESSURE_LEVEL.load(Relaxed) as u32, band))
+}
+
+/// Bands chosen since the start, for the pressure's periodic line.
+static BAND_CALLS: AtomicU64 = AtomicU64::new(0);
+
+/// The levels the streaming pressure `level` takes off a texture in `band`:
+/// the farthest bands first, the nearest last, so what is in front of the
+/// camera keeps its detail longest.
+///
+/// | level | bands 0-1 (far) | band 2 | band 3 (near) |
+/// |-------|-----------------|--------|---------------|
+/// | 0     | 0               | 0      | 0             |
+/// | 1     | 1               | 0      | 0             |
+/// | 2     | 1               | 1      | 0             |
+/// | 3     | 2               | 1      | 1             |
+/// | 4     | 2               | 2      | 2             |
+/// (LarpCity PR #5691.)
+pub(crate) fn adaptive_drop(level: u32, band: u32) -> u32 {
+    let far = band <= 1;
+    match level {
+        0 => 0,
+        1 => u32::from(far),
+        2 => u32::from(band <= 2),
+        3 => 1 + u32::from(far),
+        _ => MOST_TEXTURE_DROP,
+    }
+}
+
+/// The streaming pressure: how far the streamed textures are thinned below
+/// the title's choice, by distance ([`adaptive_drop`]), so the title's
+/// streamed pool and the card hold what is near and needed now.
+///
+/// The title's streaming is sized for a console's memory. On a small card
+/// its pool fills, and the title then retries the loads refused at the
+/// pool's budget without end: tens of millions of refusals a minute, each
+/// under its pager's lock, the CPU spent on them and the refused models
+/// (roads, faces) and their lighting left out (#3080). Thinning far textures
+/// gives that room back to what is near, which the title then streams by its
+/// own jobs; its own priorities and prefetch by motion stay its own.
+///
+/// Stepped once a frame: up one level after [`RAISE_FRAMES`] frames in a row
+/// with refusals at the pool's budget or the card's use past its target;
+/// down one after a calm of [`LOWER_FRAMES`] frames (no refusals, the pool
+/// under nine tenths of its budget, the card under its target), the calm
+/// asked for doubling each time a lowering is undone soon after
+/// ([`BOUNCE_FRAMES`]), up to [`MOST_BOUNCES`] doublings. A card with room
+/// stays at level 0: nothing changes there.
+/// (LarpCity PR #5691.)
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct StreamPressure {
+    pub(crate) level: u32,
+    /// Frames in a row under pressure, and calm.
+    hot: u32,
+    calm: u32,
+    /// Lowerings undone soon after, which lengthen the calm asked for.
+    bounces: u32,
+    /// Frames since the last lowering (saturating).
+    since_lower: u32,
+}
+
+/// One frame's figures for [`StreamPressure::step`].
+/// (LarpCity PR #5691.)
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Sample {
+    /// Hand-outs refused at the pool's budget or for room since the last step.
+    pub(crate) refused: u64,
+    /// The pool's use in thousandths of its budget.
+    pub(crate) pool_milli: u64,
+    /// The card's use is past the layer's target.
+    pub(crate) card_over: bool,
+    /// Sherex AMD (VIctory 8 GB): the card's use at the system's own budget (less
+    /// [`PAST_MARGIN`]), where the system starts moving the game's memory to the
+    /// PC's and the frames crawl and stay so (RX 6600, 12/12 tests 22 and 23).
+    pub(crate) card_past: bool,
+    /// Sherex AMD (VIctory 8 GB): the card's use within [`NEAR_ROOM`] of the
+    /// system's budget: a level raised for [`Sample::card_past`] holds.
+    pub(crate) card_near: bool,
+}
+
+pub(crate) const MOST_PRESSURE: u32 = 4;
+/// The most the card past its target raises the pressure to (far and middle
+/// bands thinned, the nearest whole).
+const CARD_OVER_MOST: u32 = 2;
+/// Sherex AMD (VIctory 8 GB): frames in a row with the card at the system's
+/// budget before the next level past [`CARD_OVER_MOST`] (the title sheds the
+/// levels taken only as it looks at its textures again, which takes seconds).
+const PAST_RAISE_FRAMES: u32 = 60;
+/// Sherex AMD (VIctory 8 GB): [`Sample::card_past`] counts this far under the
+/// system's budget, and [`Sample::card_near`] this far.
+const PAST_MARGIN: u64 = 32 << 20;
+const NEAR_ROOM: u64 = 128 << 20;
+const RAISE_FRAMES: u32 = 8;
+const LOWER_FRAMES: u32 = 450;
+const BOUNCE_FRAMES: u32 = 300;
+const MOST_BOUNCES: u32 = 3;
+
+impl Default for StreamPressure {
+    fn default() -> Self {
+        Self::NEW
+    }
+}
+
+impl StreamPressure {
+    /// At level 0, with no lowering behind it.
+    const NEW: StreamPressure = StreamPressure { level: 0, hot: 0, calm: 0, bounces: 0, since_lower: u32::MAX };
+
+    /// Steps by one frame's figures; the new level if it changed.
+    pub(crate) fn step(&mut self, s: Sample) -> Option<u32> {
+        self.since_lower = self.since_lower.saturating_add(1);
+        // The card past its target raises only to CARD_OVER_MOST and holds
+        // there: much of its use is no streamed texture's (the runtime's,
+        // the title's targets and geometry), and thinning the near ones for
+        // it would leave them blurred for good. Refusals raise to the top.
+        let card_pressed = s.card_over && self.level < CARD_OVER_MOST;
+        // Sherex AMD (VIctory 8 GB): at the system's own budget the far textures
+        // go first up to the most, more slowly: thinner textures for a while
+        // rather than the game's memory moved to the PC's for good.
+        let past_pressed = s.card_past && self.level < MOST_PRESSURE;
+        let pressed = s.refused > 0 || card_pressed || past_pressed;
+        if pressed {
+            self.calm = 0;
+            self.hot += 1;
+            let need = if s.refused > 0 || card_pressed { RAISE_FRAMES } else { PAST_RAISE_FRAMES };
+            if self.hot >= need && self.level < MOST_PRESSURE {
+                self.hot = 0;
+                if self.since_lower <= BOUNCE_FRAMES {
+                    self.bounces = (self.bounces + 1).min(MOST_BOUNCES);
+                }
+                self.level += 1;
+                return Some(self.level);
+            }
+            return None;
+        }
+        // Sherex AMD (VIctory 8 GB): the use swinging around the system's budget
+        // (past one frame, near the next) keeps counting toward the next level
+        // (test 26: 39 s between levels 3 and 4 while the card was past it).
+        if !(s.card_near && self.level >= CARD_OVER_MOST && self.level < MOST_PRESSURE) {
+            self.hot = 0;
+        }
+        if s.pool_milli >= 900
+            || (s.card_over && self.level <= CARD_OVER_MOST)
+            || (s.card_near && self.level > CARD_OVER_MOST)
+        {
+            // Full but taking what it asks: hold.
+            self.calm = 0;
+            return None;
+        }
+        self.calm += 1;
+        if self.level > 0 && self.calm >= LOWER_FRAMES << self.bounces {
+            self.calm = 0;
+            self.level -= 1;
+            self.since_lower = 0;
+            if self.level == 0 {
+                self.bounces = self.bounces.saturating_sub(1);
+            }
+            return Some(self.level);
+        }
+        None
+    }
+}
+
+/// Sherex AMD (VIctory 8 GB): `LARP_PRESSURE_PAST_BUDGET=0` turns off the
+/// pressure at the system's own budget ([`Sample::card_past`]).
+fn past_budget_enabled() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = !std::env::var("LARP_PRESSURE_PAST_BUDGET")
+            .is_ok_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "0" | "off" | "false"));
+        tracing::info!(
+            on,
+            "streaming pressure: at the system's own budget far textures are thinned up to level {MOST_PRESSURE} \
+             (Sherex VIctory 8 GB; LARP_PRESSURE_PAST_BUDGET=0 turns it off)"
+        );
+        on
+    })
+}
+
+/// Sherex AMD (VIctory 8 GB): the card's use at the system's own budget, less
+/// [`PAST_MARGIN`] ([`Sample::card_past`]; also `crate::mips` compaction).
+pub(crate) fn card_past() -> bool {
+    past_budget_enabled() && figures().is_some_and(|f| f.system > 0 && f.used.saturating_add(PAST_MARGIN) > f.system)
+}
+
+/// [`StreamPressure::level`], read at every band.
+static PRESSURE_LEVEL: AtomicU64 = AtomicU64::new(0);
+/// The frame the pressure was last stepped in.
+static PRESSURE_FRAME: AtomicU64 = AtomicU64::new(u64::MAX);
+/// The pressure and the refusal count at its last step.
+static STREAM_PRESSURE: Mutex<(StreamPressure, u64)> = Mutex::new((StreamPressure::NEW, 0));
+
+/// Steps the pressure once for the title's frame `frame`; called as the
+/// frame begins (`crate::frame`). A second call for the same frame does
+/// nothing.
+/// (LarpCity PR #5691: compaction cadence hook.)
+pub(crate) fn pressure_tick(frame: u64) {
+    let last = PRESSURE_FRAME.load(Relaxed);
+    if last == frame || PRESSURE_FRAME.compare_exchange(last, frame, Relaxed, Relaxed).is_err() {
+        return;
+    }
+    let Some((refused_total, used, budget)) = crate::pager::pressure_sample() else { return };
+    let Ok(mut g) = STREAM_PRESSURE.try_lock() else { return };
+    let (p, seen) = &mut *g;
+    let refused = refused_total.saturating_sub(*seen);
+    *seen = refused_total;
+    let card_over = figures().is_some_and(|f| f.used > f.target());
+    let card_past = card_past();
+    let card_near = past_budget_enabled() && figures().is_some_and(|f| f.system > 0 && f.used.saturating_add(NEAR_ROOM) > f.system);
+    let pool_milli = if budget == 0 { 0 } else { (u128::from(used) * 1000 / u128::from(budget)) as u64 };
+    if frame % SUMMARY_FRAMES == 0 {
+        summary(p.level, used, budget, refused);
+    }
+    if let Some(level) = p.step(Sample { refused, pool_milli, card_over, card_past, card_near }) {
+        PRESSURE_LEVEL.store(u64::from(level), Relaxed);
+        tracing::info!(
+            level,
+            pool_mb = used >> 20,
+            budget_mb = budget >> 20,
+            refused,
+            card_over,
+            card_past,
+            card_mb = figures().map_or(0, |f| f.used >> 20),
+            system_mb = figures().map_or(0, |f| f.system >> 20),
+            "streaming pressure: far streamed textures thinned to level {level} of {MOST_PRESSURE} (0: as the title \
+             chooses); the nearest keep their detail longest"
+        );
+    }
+    drop(g);
+    // The pool's budget follows a new scene's demand while the card has room
+    // (`crate::pager` "The elastic budget"), outside the pressure's lock.
+    if let Some(f) = figures() {
+        crate::pager::elastic_tick(f.used, texture_heap_room(), f.target());
+    }
+}
+
+/// Free space in the texture heaps the pool's next textures are placed in,
+/// less one heap (the allocator keeps one empty): room under the card's
+/// target for the elastic budget (`crate::pager`).
+/// (LarpCity PR #5691.)
+fn texture_heap_room() -> u64 {
+    crate::texheap::bytes().map_or(0, |[heaps, taken]| {
+        heaps.saturating_sub(taken).saturating_sub(crate::texheap::block())
+    })
+}
+
+/// Frames between two [`summary`] lines (about half a minute at 30).
+const SUMMARY_FRAMES: u64 = 900;
+
+/// The card's memory in one line, in every build: the use against the
+/// budget and target, the streamed textures' heaps and what they hold, the
+/// compaction (`crate::mips` `compact`), the pool and the pressure. The
+/// figures a run on a small card is judged by.
+/// (LarpCity PR #5691.)
+fn summary(level: u32, pool: u64, pool_budget: u64, refused: u64) {
+    let mb = |b: u64| b >> 20;
+    let Some(f) = figures() else { return };
+    let (heaps, taken) = crate::texheap::blocks()
+        .zip(crate::texheap::bytes())
+        .map_or((0, 0), |([_, pooled, all], [_, taken])| (pooled, taken.saturating_sub(all.saturating_sub(pooled))));
+    let [moved, moved_bytes, dropped, no_room] = crate::mips::compacted();
+    let a = crate::hostmem::now();
+    let pools = a
+        .largest(crate::hostmem::Place::Card)
+        .iter()
+        .map(|(pool, bytes)| format!("{pool:?} {}", mb(*bytes)))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let free = mb(a.free[crate::hostmem::Place::Card as usize]);
+    tracing::info!(
+        pools = %pools,
+        free_in_layer_heaps_mb = free,
+        card_mb = mb(f.used),
+        budget_mb = mb(f.budget),
+        target_mb = mb(f.target()),
+        heaps_mb = mb(heaps),
+        taken_mb = mb(taken),
+        kept_mb = mb(crate::mips::kept_bytes()),
+        moved,
+        moved_mb = mb(moved_bytes),
+        dropped,
+        no_room,
+        pool_mb = mb(pool),
+        pool_budget_mb = mb(pool_budget),
+        refused,
+        level,
+        // (Each host pipeline's code lies in the card's memory in no pool:
+        // what the driver holds grows with them.)
+        pipelines = { let [made, loaded, ..] = crate::pipeline::host_counts(); made + loaded },
+        "card memory summary"
+    );
+}
+
+/// The streaming pressure's level now, for the menu and the panel.
+/// (LarpCity PR #5691.)
+pub fn pressure_level() -> u32 {
+    PRESSURE_LEVEL.load(Relaxed) as u32
 }
 
 /// The title's band choice is the layer's: [`ask_texture_drop`] reaches it.
@@ -553,10 +940,16 @@ pub(crate) fn line(a: &crate::hostmem::Account, kept: u64) -> String {
     by[Class::Required as usize] += f.used.saturating_sub(named);
     let classes = CLASSES.iter().map(|&(class, name)| format!("{name} {}", mb(by[class as usize]))).collect::<Vec<_>>().join(", ");
     let heaps = crate::texheap::blocks().map_or(String::new(), |[blocks, pooled, all]| {
+        let taken = crate::texheap::bytes().map_or(0, |[_, taken]| taken.saturating_sub(all.saturating_sub(pooled)));
+        let [moved, moved_bytes, dropped, no_room] = crate::mips::compacted();
         format!(
-            "; the streamed textures' heaps: {blocks} blocks ({} MB pooled), {} MB in heaps of one texture",
+            "; the streamed textures' heaps: {blocks} blocks ({} MB pooled, {} MB of them taken), {} MB in heaps of one \
+             texture; compacted since the start: {moved} textures moved ({} MB), {dropped} kept ones dropped from \
+             sparse heaps, {no_room} moves with no room",
             mb(pooled),
-            mb(all.saturating_sub(pooled))
+            mb(taken),
+            mb(all.saturating_sub(pooled)),
+            mb(moved_bytes)
         )
     });
     format!(
@@ -718,7 +1111,125 @@ mod tests {
 
     #[test]
     fn the_target_is_unchanged_by_the_upscaler_room() {
+        // (LarpCity PR #5691: the margin is a thirty-second now.)
         let f = Figures { budget: EIGHT_GB_BUDGET, system: EIGHT_GB_BUDGET, used: 0 };
-        assert_eq!(f.target(), EIGHT_GB_BUDGET - EIGHT_GB_BUDGET / 16);
+        assert_eq!(f.target(), EIGHT_GB_BUDGET - EIGHT_GB_BUDGET / 32);
+    }
+
+    // LarpCity PR #5691: the streaming pressure.
+    const PRESSED: Sample = Sample { refused: 1000, pool_milli: 1000, card_over: false, card_past: false, card_near: false };
+    const CALM: Sample = Sample { refused: 0, pool_milli: 700, card_over: false, card_past: false, card_near: false };
+
+    fn run_stream(p: &mut StreamPressure, s: Sample, frames: u32) -> Vec<u32> {
+        (0..frames).filter_map(|_| p.step(s)).collect()
+    }
+
+    #[test]
+    fn far_bands_are_thinned_first_and_the_nearest_last() {
+        for level in 0..=MOST_PRESSURE {
+            for band in 0..3 {
+                assert!(adaptive_drop(level, band) >= adaptive_drop(level, band + 1), "level {level} band {band}");
+            }
+            if level < MOST_PRESSURE {
+                for band in 0..=3 {
+                    assert!(adaptive_drop(level, band) <= adaptive_drop(level + 1, band));
+                }
+            }
+        }
+        assert_eq!((0..=3).map(|b| adaptive_drop(0, b)).collect::<Vec<_>>(), [0, 0, 0, 0]);
+        assert_eq!((0..=3).map(|b| adaptive_drop(1, b)).collect::<Vec<_>>(), [1, 1, 0, 0]);
+        assert_eq!((0..=3).map(|b| adaptive_drop(MOST_PRESSURE, b)).collect::<Vec<_>>(), [2, 2, 2, 2]);
+    }
+
+    #[test]
+    fn a_card_with_room_is_never_thinned() {
+        let mut p = StreamPressure::default();
+        assert!(run_stream(&mut p, CALM, 10_000).is_empty());
+        assert!(run_stream(&mut p, Sample { refused: 0, pool_milli: 950, card_over: false, card_past: false, card_near: false }, 10_000).is_empty());
+        assert_eq!(p.level, 0);
+    }
+
+    #[test]
+    fn refusals_raise_fast_and_calm_lowers_slowly() {
+        let mut p = StreamPressure::default();
+        assert_eq!(run_stream(&mut p, PRESSED, RAISE_FRAMES * MOST_PRESSURE), [1, 2, 3, 4]);
+        // Held at the most.
+        assert!(run_stream(&mut p, PRESSED, 1000).is_empty());
+        // A full pool that takes what it asks for holds the level.
+        assert!(run_stream(&mut p, Sample { refused: 0, pool_milli: 990, card_over: false, card_past: false, card_near: false }, 10_000).is_empty());
+        assert_eq!(run_stream(&mut p, CALM, LOWER_FRAMES - 1), Vec::<u32>::new());
+        assert_eq!(run_stream(&mut p, CALM, 1), [3]);
+        // The card past its target presses as refusals do.
+        let mut q = StreamPressure::default();
+        assert_eq!(run_stream(&mut q, Sample { refused: 0, pool_milli: 500, card_over: true, card_past: false, card_near: false }, RAISE_FRAMES), [1]);
+    }
+
+    #[test]
+    fn a_small_cards_target_leaves_a_thirty_second_of_its_budget() {
+        let f = |budget: u64| Figures { budget, system: budget, used: 0 };
+        // A 6 GB laptop's budget: 5226 MB, the target 163 MB under it.
+        assert_eq!(f(5226 << 20).target() >> 20, 5226 - 5226 / 32 - 1);
+        // A small budget keeps the least margin.
+        assert_eq!(f(4096 << 20).target(), (4096 - 160) << 20);
+        // A large one a thirty-second.
+        assert_eq!(f(16 << 30).target(), (16 << 30) - (512 << 20));
+    }
+
+    #[test]
+    fn the_card_past_its_target_thins_far_bands_only_and_holds() {
+        const OVER: Sample = Sample { refused: 0, pool_milli: 500, card_over: true, card_past: false, card_near: false };
+        let mut p = StreamPressure::default();
+        // Raised to the card's most and held there, however long.
+        assert_eq!(run_stream(&mut p, OVER, 100_000), (1..=CARD_OVER_MOST).collect::<Vec<_>>());
+        // Refusals raise past it; the card past its target alone then
+        // lowers back to its most, not below.
+        let hot = Sample { refused: 5, pool_milli: 1000, card_over: true, card_past: false, card_near: false };
+        assert_eq!(run_stream(&mut p, hot, RAISE_FRAMES * 2), [3, 4]);
+        let levels = run_stream(&mut p, OVER, 1_000_000);
+        assert_eq!(levels.last(), Some(&CARD_OVER_MOST));
+        assert!(levels.iter().all(|&l| l >= CARD_OVER_MOST));
+    }
+
+    #[test]
+    fn the_card_at_the_systems_budget_thins_past_the_cards_most_slowly_and_holds_near_it() {
+        // Sherex AMD (VIctory 8 GB).
+        const OVER: Sample = Sample { refused: 0, pool_milli: 500, card_over: true, card_past: false, card_near: false };
+        const PAST: Sample = Sample { refused: 0, pool_milli: 500, card_over: true, card_past: true, card_near: true };
+        const NEAR: Sample = Sample { refused: 0, pool_milli: 500, card_over: true, card_past: false, card_near: true };
+        let mut p = StreamPressure::default();
+        assert_eq!(run_stream(&mut p, OVER, 1000), [1, 2]);
+        // At the system's budget: one level more after PAST_RAISE_FRAMES, not RAISE_FRAMES.
+        assert!(run_stream(&mut p, PAST, PAST_RAISE_FRAMES - 1).is_empty());
+        assert_eq!(run_stream(&mut p, PAST, 1), [3]);
+        assert_eq!(run_stream(&mut p, PAST, PAST_RAISE_FRAMES), [4]);
+        assert!(run_stream(&mut p, PAST, 10_000).is_empty());
+        // Swinging between past and near still counts toward the next level.
+        let mut q = StreamPressure::default();
+        assert_eq!(run_stream(&mut q, OVER, 1000), [1, 2]);
+        let swing: Vec<u32> = (0..PAST_RAISE_FRAMES * 2).filter_map(|i| q.step(if i % 2 == 0 { PAST } else { NEAR })).collect();
+        assert_eq!(swing, [3]);
+        // Near the system's budget it holds; under it, back to the card's most.
+        assert!(run_stream(&mut p, NEAR, 100_000).is_empty());
+        let levels = run_stream(&mut p, OVER, 1_000_000);
+        assert_eq!(levels, [3, 2]);
+    }
+
+    #[test]
+    fn a_lowering_undone_soon_after_asks_for_a_longer_calm() {
+        let mut p = StreamPressure::default();
+        run_stream(&mut p, PRESSED, RAISE_FRAMES * 2);
+        assert_eq!(p.level, 2);
+        assert_eq!(run_stream(&mut p, CALM, LOWER_FRAMES), [1]);
+        // Pressed again at once: a bounce.
+        assert_eq!(run_stream(&mut p, PRESSED, RAISE_FRAMES), [2]);
+        assert_eq!(p.bounces, 1);
+        assert!(run_stream(&mut p, CALM, LOWER_FRAMES * 2 - 1).is_empty());
+        assert_eq!(run_stream(&mut p, CALM, 1), [1]);
+        // Bounces are bounded.
+        for _ in 0..10 {
+            run_stream(&mut p, PRESSED, RAISE_FRAMES);
+            run_stream(&mut p, CALM, LOWER_FRAMES << MOST_BOUNCES);
+        }
+        assert!(p.bounces <= MOST_BOUNCES);
     }
 }

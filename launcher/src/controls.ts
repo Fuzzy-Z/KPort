@@ -165,7 +165,7 @@ export const launchFields: LaunchFieldMeta[] = [
   {
     key: 'lazyPipelines',
     label: 'Lazy Pipeline Compilation',
-    description: 'Developer/benchmark shortcut — keep Off for normal gameplay to avoid 2–8s single-threaded compile freezes.',
+    description: 'Prepare compute and previously used graphics pipelines during loading. Unseen graphics can still stutter on first use. Leave off for full preloading.',
     control: 'toggle',
   },
   {
@@ -275,8 +275,26 @@ export const launchFields: LaunchFieldMeta[] = [
   },
   {
     key: 'rtOff',
-    label: 'Desativar ray tracing',
-    description: 'Desliga o ray tracing no jogo inteiro: o motor não monta as estruturas de raios e libera de 600 a 960 MB da placa (mais FPS em placas de 8 GB). As opções de ray tracing do F10 vão para o mínimo. A luz e as sombras ficam mais simples. É só uma opção: vem desligada, e ao religar o ray tracing as suas configurações de antes voltam. Vale na próxima vez que o jogo abrir.',
+    label: 'Desativar ray tracing (experimental)',
+    description: 'EXPERIMENTAL: desliga o ray tracing no jogo inteiro. O motor não monta as estruturas de raios e libera de 600 a 960 MB da placa, o que dá mais FPS em placas de 8 GB. As opções de ray tracing do F10 vão para o mínimo, e a luz e as sombras ficam bem mais simples. Na 1.15.28 algumas placas AMD travaram com isso; a 1.16.28 traz um conserto que rodou sem travar numa RX 6600, mas ainda em teste. Se a tela congelar ou o jogo cair, reinicie o PC e desligue esta opção. Vem desligada, e ao religar o ray tracing as suas configurações de antes voltam. Vale na próxima vez que o jogo abrir.',
+    control: 'toggle',
+  },
+  {
+    key: 'prompts',
+    label: 'Ícones dos botões',
+    description: 'Que símbolos o jogo mostra nas dicas da tela. Automático: segue o último aparelho usado (PlayStation para um DualShock 4 ou DualSense ligado direto, Xbox para controle XInput, teclas para o teclado). PlayStation: sempre os símbolos do PlayStation, para quem usa DualShock pelo DS4Windows ou pelo Steam (aí o controle aparece como de Xbox). Vale na próxima vez que o jogo abrir.',
+    control: 'select',
+    choices: [
+      ['auto', 'Automático'],
+      ['playstation', 'PlayStation'],
+      ['xbox', 'Xbox'],
+      ['keys', 'Teclado'],
+    ],
+  },
+  {
+    key: 'kerosene',
+    label: 'Kerosene (menu de mods)',
+    description: 'Liga o Kerosene 0.10.1-alpha (MIT, ACDevkit), um menu de mods para o modo história, que vem junto com o Sherex AMD. No jogo: controle RB + seta para a esquerda, ou F4 no teclado. Só funciona offline. Desligado, o launcher tira da pasta do jogo só o que ele mesmo pôs; um Kerosene instalado à mão fica. Vale na próxima vez que o jogo abrir.',
     control: 'toggle',
   },
   {
@@ -444,6 +462,7 @@ export const graphicsTabFields: string[] = [
   'antiLag',
   'vramSaver',
   'waterFix',
+  'rtOff',
   'frame_rate',
   'texture_detail',
   'gamma',
@@ -451,7 +470,7 @@ export const graphicsTabFields: string[] = [
 ]
 
 /** DualSense options shown on the Controls page (Sherex AMD: with the controller/keyboard switch first). */
-export const dualsenseFields: string[] = ['keyboardMouse', 'dsTriggers', 'dsTriggerStrength', 'dsLightbar', 'dsHaptics']
+export const dualsenseFields: string[] = ['keyboardMouse', 'prompts', 'dsTriggers', 'dsTriggerStrength', 'dsLightbar', 'dsHaptics']
 
 /** Post-processing & screen effect toggles shown under Graphics.
  *  Sherex AMD: the others (depth of field, vignettes, dark edges, heat haze) depend on VODKA's own
@@ -472,7 +491,7 @@ export const upscalingTabFields: string[] = [
 ]
 
 /** Game & everyday paths tab (launch preference + core user directories). */
-export const gameTabLaunchFields: string[] = ['skipIntro', 'weatherFix']
+export const gameTabLaunchFields: string[] = ['skipIntro', 'weatherFix', 'kerosene']
 export const gameTabPathKeys: (keyof Paths)[] = ['gameDir', 'larpExe', 'dataDir', 'cacheDir', 'bindings']
 
 /** Advanced tuning fields moved cleanly out of everyday tabs. */

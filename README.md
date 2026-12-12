@@ -1,10 +1,10 @@
 # Sherex AMD
 
-**O motor da VODKA 0.5.5 rodando em placa AMD.** A VODKA ([skuza-oss/vodka](https://github.com/skuza-oss/vodka)) é um fork do
+**O motor da VODKA 0.6.3 rodando em placa AMD.** A VODKA ([skuza-oss/vodka](https://github.com/skuza-oss/vodka)) é um fork do
 larp feito só para NVIDIA; em placa AMD ela cai. O Sherex AMD junta o **motor da VODKA** (a parte de processador, de onde vêm os
 ganhos dela) com o **tradutor de shaders do canal AMD do larp** e corrige a trava que a VODKA tem em placa AMD.
 
-**Versão atual: Sherex AMD 1.15.28, base VODKA 0.5.5**. Anterior: **Sherex AMD 1.14.28**, **1.13.28**, **1.12.28**, **1.11.28**, **1.10.28** e **1.9.28** (0.5.5) e **1.7.28** (0.5.4). Versão de teste: **Sherex RDNA 1.13.28**, a edição para placas AMD mais antigas (antes: Sherex AMD 1.8.28 e Sherex RDNA 1.8.28 de teste) (antes: 1.6.28 e 1.5.28 também sobre a 0.5.4, 1.4.28 e 1.3.28 também sobre a 0.5.2, 1.2.28 sobre a VODKA 0.5.1, 0.1.28 sobre a 0.5.0, 0.28 sobre a 0.4.14).
+**Versão atual: Sherex AMD 1.16.28, base VODKA 0.6.3**. Anterior: **Sherex AMD 1.15.28** (0.5.5), **1.14.28**, **1.13.28**, **1.12.28**, **1.11.28**, **1.10.28** e **1.9.28** (0.5.5) e **1.7.28** (0.5.4). Versão de teste: **Sherex RDNA 1.13.28**, a edição para placas AMD mais antigas (antes: Sherex AMD 1.8.28 e Sherex RDNA 1.8.28 de teste) (antes: 1.6.28 e 1.5.28 também sobre a 0.5.4, 1.4.28 e 1.3.28 também sobre a 0.5.2, 1.2.28 sobre a VODKA 0.5.1, 0.1.28 sobre a 0.5.0, 0.28 sobre a 0.4.14).
 O "28" do fim é o nome do Sherex e nunca muda: as versões seguem 1.3.28, 1.4.28, 1.5.28...
 
 Feito e jogado numa **RX 6600 8 GB** (Ryzen 5 5600G, 16 GB de RAM, Windows 11, sem SAM/ReBAR), console Series S, 1080p com FSR 4.
@@ -20,6 +20,41 @@ Feito e jogado numa **RX 6600 8 GB** (Ryzen 5 5600G, 16 GB de RAM, Windows 11, s
   - O launcher dela só atualiza para versões RDNA.
   - O launcher principal indica o Sherex RDNA como a versão ideal quando reconhece uma dessas placas, mas **nunca troca de edição sozinho**: você escolhe em Versões.
   - Ainda está em teste: os objetos que o jogo desenha com mesh shaders ainda não aparecem nessas placas, e o ray tracing em hardware fica desligado.
+
+## Novo na 1.16.28
+
+Testada numa RX 6600 8 GB + Ryzen 5 5600G + 16 GB num dia inteiro de partidas (31 testes, com live). O foco: **a VRAM parar de
+encher e derrubar o jogo**, menos travadas e menos textura "massinha".
+
+- **Base VODKA 0.6.3** (antes 0.5.5): 0.6.0 (streaming de texturas), 0.6.1 (menos travadas ao mirar e em tiroteio), 0.6.2 (texturas
+  descomprimidas reaproveitadas) e 0.6.3 (o primeiro menu aceita teclado, mouse e controle enquanto os pipelines compilam).
+- **A VRAM não enche mais e volta sozinha**:
+  - **Válvula da VRAM**: quando a placa chega no limite que o Windows dá ao jogo, as texturas **distantes** afinam um ou dois níveis por
+    alguns segundos, em vez de o Windows jogar a memória do jogo para a RAM (o "swap" que derrubava o fps e não voltava mais). Elas
+    voltam ao normal quando sobra memória. Num assalto com a placa estourada, ela voltou de 7,4 para 6,5 GB em ~45 s.
+  - **Heaps próprios do ray tracing** (blocos menores): o RT parou de prender a memória das outras partes (1.314 → 692 MB num teste).
+  - **Reserva de memória da placa** para o jogo (`SetVideoMemoryReservation`, 85% do orçamento).
+- **Padrões novos para placas de 8 GB** (a configuração medida na RX 6600):
+  - orçamento de streaming do jogo **2800 MB** (era 2500: o próprio jogo baixava a resolução das texturas; 3200 estourava em Vice City);
+  - folga da placa de **6500 MB** em placa de 8 GB;
+  - textura **Completo** no preset Médio (com a válvula, as de perto ficam inteiras e só as de longe afinam);
+  - sem a cópia de 1,5 GB do DirectStorage na RAM em PC de 16 GB (era ela que fazia o jogo parar 1–3 s a cada área nova).
+- **Carregamento mais rápido**: a VODKA 0.6.2 lia e descomprimia as texturas com **só 2 threads** em processador de 6 núcleos/12 threads;
+  agora o launcher usa **metade das threads do PC** (6 num Ryzen 5 5600G). Menos massinha andando rápido e menos paradas do jogo
+  "segurando você" até a área carregar.
+- **Fases pesadas primeiro** (do Port Gellhorn 0.8.5): as threads que gravam os comandos de desenho pegam primeiro as fases mais pesadas do
+  quadro (a iluminação começava ~17 ms depois e segurava o quadro). Ajuda onde o processador é o limite, como em Vice City. Não muda a imagem.
+- **"Desativar ray tracing" volta, EXPERIMENTAL**: o motor traça contra uma instância a 10 mil km (nenhum raio acerta), em vez da estrutura
+  vazia que travava a AMD. Rodou sem travar numa RX 6600, mas ainda está em teste: se a tela congelar, reinicie o PC e desligue a opção.
+- **Kerosene incluído** (menu de mods do modo história, MIT, [ACDevkit/Kerosene](https://github.com/ACDevkit/Kerosene)): opção
+  **"Kerosene (menu de mods)"** na aba Game, desligada por padrão. No jogo: controle RB + seta para a esquerda, ou F4. Um Kerosene instalado à
+  mão continua como está.
+- **Ícones dos botões**: nova opção na página de controles: Automático, **PlayStation** (para quem usa DualShock pelo DS4Windows ou pelo Steam,
+  que aparece como controle de Xbox), Xbox ou Teclado.
+- **Logs que ajudam**: a cada 10 s o log diz como está o carregamento (leituras, tempo de disco, descompressão e BCPack, espera na fila), e
+  quando a válvula da VRAM age (`streaming pressure ... card_past`).
+- **Ainda em aberto**: os gatilhos do DualShock 4 num exercício do jogo (mande o log se acontecer com você) e paradas curtas para carregar
+  em Vice City, onde o processador fica no limite.
 
 ## Novo na 1.15.28
 
