@@ -116,15 +116,31 @@ const PRELOAD_UNSEEN_FLOOR_BYTES: u64 = 4 << 30;
 const PRELOAD_DRAWN_FLOOR_BYTES: u64 = 2 << 30;
 const PRELOAD_ALL_FLOOR_BYTES: u64 = 1536 << 20;
 
+/// KPort: the free RAM the drawn group (the pipelines earlier runs drew, `drawn-pipelines.txt`)
+/// needs to be kept made at the start. It is a few thousand pipelines, about 100 MB; the 2 GiB
+/// floor skipped every one of them on a 16 GB PC with ~1 GB free (RX 7600, 2026-12-13: 64 of
+/// 2460 kept, then 161 draw stalls of 50-900 ms in the city, 126 of them shadow casters).
+/// `LARP_PRELOAD_DRAWN_FLOOR_MB` sets it (at least 256).
+fn drawn_floor() -> u64 {
+    static FLOOR: OnceLock<u64> = OnceLock::new();
+    *FLOOR.get_or_init(|| {
+        let mb = std::env::var("LARP_PRELOAD_DRAWN_FLOOR_MB")
+            .ok()
+            .and_then(|s| s.trim().parse::<u64>().ok())
+            .map_or(512, |mb| mb.max(256));
+        mb << 20
+    })
+}
+
 fn preload_floor_for(mode: PreloadNoDepthMode, tier: u8) -> Option<u64> {
     match (mode, tier) {
         (PreloadNoDepthMode::Off, _) | (_, TIER_NONE) => None,
-        (PreloadNoDepthMode::Drawn, TIER_DRAWN) => Some(PRELOAD_DRAWN_FLOOR_BYTES),
+        (PreloadNoDepthMode::Drawn, TIER_DRAWN) => Some(drawn_floor()),
         (PreloadNoDepthMode::Drawn, _) => None,
-        (PreloadNoDepthMode::Auto, TIER_DRAWN) => Some(PRELOAD_DRAWN_FLOOR_BYTES),
+        (PreloadNoDepthMode::Auto, TIER_DRAWN) => Some(drawn_floor()),
         (PreloadNoDepthMode::Auto, TIER_NO_DEPTH_SHADOW) => Some(PRELOAD_UNSEEN_FLOOR_BYTES),
         (PreloadNoDepthMode::Auto, _) => None,
-        (PreloadNoDepthMode::All, TIER_DRAWN) => Some(PRELOAD_DRAWN_FLOOR_BYTES),
+        (PreloadNoDepthMode::All, TIER_DRAWN) => Some(drawn_floor()),
         (PreloadNoDepthMode::All, TIER_NO_DEPTH_SHADOW | TIER_NO_DEPTH_OTHER) => {
             Some(PRELOAD_UNSEEN_FLOOR_BYTES)
         }
@@ -3163,7 +3179,7 @@ mod tests {
         assert_eq!(preload_floor_for(PreloadNoDepthMode::Auto, TIER_NONE), None);
         assert_eq!(
             preload_floor_for(PreloadNoDepthMode::Auto, TIER_DRAWN),
-            Some(PRELOAD_DRAWN_FLOOR_BYTES)
+            Some(drawn_floor())
         );
         assert_eq!(
             preload_floor_for(PreloadNoDepthMode::Auto, TIER_NO_DEPTH_SHADOW),
