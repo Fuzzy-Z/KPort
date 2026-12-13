@@ -430,7 +430,13 @@ mod tests {
                 if sm.HighestShaderModel.0 < D3D_SHADER_MODEL_6_6.0 {
                     return Err(format!("SM {:#x} only", sm.HighestShaderModel.0));
                 }
-                Ok(Host { device })
+// sherex-key-skip: begin
+                // SAFETY: the stock creator takes any valid descriptor for this device.
+                Ok(unsafe { Host::with_creator(device, super::super::super::super::host::create_pipeline) })
+// sherex-key-skip: end
+// sherex-key-only: begin
+//                Ok(Host { device })
+// sherex-key-only: end
             }
         }
 

@@ -12,6 +12,29 @@ use super::HostShader;
 use super::container::SigElement;
 use crate::dxbc::{Container, FourCC};
 
+// sherex-key-skip: begin
+/// Borrowed inputs to one D3D12 creation call. The GPU layer can protect
+/// this call during offline checks without wrapping Rust code in SEH.
+pub enum PipelineDesc<'a> {
+    Compute(&'a ID3D12Device, &'a D3D12_COMPUTE_PIPELINE_STATE_DESC),
+    Graphics(&'a ID3D12Device, &'a D3D12_GRAPHICS_PIPELINE_STATE_DESC),
+    Stream(&'a ID3D12Device2, &'a D3D12_PIPELINE_STATE_STREAM_DESC),
+}
+
+/// # Safety
+/// All pointers in the descriptor must be valid for the D3D12 call.
+pub unsafe fn create_pipeline(desc: PipelineDesc<'_>) -> windows::core::Result<ID3D12PipelineState> {
+    // SAFETY: the caller keeps the referenced data alive.
+    unsafe {
+        match desc {
+            PipelineDesc::Compute(device, d) => device.CreateComputePipelineState(d),
+            PipelineDesc::Graphics(device, d) => device.CreateGraphicsPipelineState(d),
+            PipelineDesc::Stream(device, d) => device.CreatePipelineState(d),
+        }
+    }
+}
+// sherex-key-skip: end
+
 /// A host device for the checks. One is shared by every thread of a batch
 /// (`larp` `translate`): `ID3D12Device` is `Send` and `Sync` in the
 /// `windows` crate and D3D12 devices are free-threaded, pipeline and root
@@ -21,6 +44,9 @@ use crate::dxbc::{Container, FourCC};
 /// refused at once can carry each other's messages, or none.
 pub struct Host {
     pub device: ID3D12Device,
+// sherex-key-skip: begin
+    create: unsafe fn(PipelineDesc<'_>) -> windows::core::Result<ID3D12PipelineState>,
+// sherex-key-skip: end
 }
 
 /// Serialises GPU/WARP shader tests across modules (concurrent WARP devices
@@ -74,6 +100,18 @@ fn err(e: windows::core::Error) -> String {
 }
 
 impl Host {
+// sherex-key-skip: begin
+    /// # Safety
+    /// `create` must accept any valid descriptor for the supplied device
+    /// and must finish using its borrowed data before returning.
+    pub unsafe fn with_creator(
+        device: ID3D12Device,
+        create: unsafe fn(PipelineDesc<'_>) -> windows::core::Result<ID3D12PipelineState>,
+    ) -> Self {
+        Self { device, create }
+    }
+// sherex-key-skip: end
+
     /// The default adapter, or WARP with `LARP_WARP=1`.
     pub fn new() -> Result<Self, String> {
         let warp = std::env::var("LARP_WARP").is_ok_and(|v| v == "1");
@@ -128,7 +166,12 @@ impl Host {
                     sm.HighestShaderModel.0
                 ));
             }
-            Ok(Host { device })
+// sherex-key-skip: begin
+            Ok(Host { device, create: create_pipeline })
+// sherex-key-skip: end
+// sherex-key-only: begin
+//            Ok(Host { device })
+// sherex-key-only: end
         }
     }
 
@@ -271,7 +314,13 @@ impl Host {
         };
         let _zone = larp_tracy::zone!("pipeline: create (compute)");
         // SAFETY: the description points at live data.
-        unsafe { self.device.CreateComputePipelineState(&desc) }.map_err(|e| self.explained(e))
+// sherex-key-skip: begin
+        unsafe { (self.create)(PipelineDesc::Compute(&self.device, &desc)) }
+            .map_err(|e| self.explained(e))
+// sherex-key-skip: end
+// sherex-key-only: begin
+//        unsafe { self.device.CreateComputePipelineState(&desc) }.map_err(|e| self.explained(e))
+// sherex-key-only: end
     }
 
     /// The error with the debug layer's messages since the last call, if
@@ -390,7 +439,12 @@ impl Host {
         }
         let _zone = larp_tracy::zone!("pipeline: create (graphics)");
         // SAFETY: the description points at live data.
-        let pso = unsafe { self.device.CreateGraphicsPipelineState(&desc) };
+// sherex-key-skip: begin
+        let pso = unsafe { (self.create)(PipelineDesc::Graphics(&self.device, &desc)) };
+// sherex-key-skip: end
+// sherex-key-only: begin
+//        let pso = unsafe { self.device.CreateGraphicsPipelineState(&desc) };
+// sherex-key-only: end
         pso.map_err(err)
     }
 
@@ -502,7 +556,12 @@ impl Host {
         let device: ID3D12Device2 = self.device.cast().map_err(err)?;
         let _zone = larp_tracy::zone!("pipeline: create (mesh)");
         // SAFETY: the stream points at live data and outlives the call.
-        unsafe { device.CreatePipelineState(&desc) }.map_err(err)
+// sherex-key-skip: begin
+        unsafe { (self.create)(PipelineDesc::Stream(&device, &desc)) }.map_err(err)
+// sherex-key-skip: end
+// sherex-key-only: begin
+//        unsafe { device.CreatePipelineState(&desc) }.map_err(err)
+// sherex-key-only: end
     }
 }
 

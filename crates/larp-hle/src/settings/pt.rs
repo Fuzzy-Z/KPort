@@ -206,6 +206,10 @@ const REASONS: &[(&str, &str)] = &[
         "the title makes its window and back buffers at this size once, at start",
         "o jogo cria a janela e os buffers nesse tamanho uma vez, no início",
     ),
+    (
+        "a crash was reported after changing reflections during play",
+        "um travamento foi relatado ao mudar os reflexos durante o jogo",
+    ),
     ("the title queries HDR capability once at startup", "o jogo consulta o HDR uma vez, no início"),
     ("the title's code is patched for it once, before it runs", "o código do jogo é ajustado para isso uma vez, antes de rodar"),
     ("the title's shaders are translated with it once, at start", "os shaders do jogo são traduzidos com isso uma vez, no início"),

@@ -46,9 +46,35 @@ pub(crate) fn counts() -> (u64, u64) {
 /// Probes the host D3D12 device so view-heap limits and host wave width
 /// match `larp run` before offline cache warming (`prepare-shaders`).
 pub fn prepare_host_for_cache() {
-    let _ = crate::host::host();
+// sherex-key-skip: begin
+    let _ = crate::host::offline_host();
+// sherex-key-skip: end
+// sherex-key-only: begin
+//    let _ = crate::host::host();
+// sherex-key-only: end
     crate::descriptor::host::probe_view_limit();
 }
+
+// sherex-key-skip: begin
+/// Offline pipeline compilation must use the same adapter and translation
+/// settings as gameplay, including on hybrid laptops. WARP remains an
+/// explicit option for offline validation only.
+pub fn pipeline_host() -> Result<larp_shader::emit::host::Host, String> {
+    if std::env::var_os("LARP_WARP").is_some_and(|v| v == "1") {
+        return larp_shader::emit::host::Host::new();
+    }
+    let host = crate::host::offline_host().ok_or("no compatible D3D12 hardware adapter")?;
+    crate::descriptor::host::probe_view_limit();
+    // SAFETY: the offline creator synchronously submits the supplied
+    // descriptor to its own device, just like the runtime creator.
+    Ok(unsafe {
+        larp_shader::emit::host::Host::with_creator(
+            host.device.clone(),
+            crate::pipeline::host::compiler_guard::offline,
+        )
+    })
+}
+// sherex-key-skip: end
 
 /// Translates `container` through the disk shader cache using the exact same
 /// cache key as `larp run`.
@@ -165,26 +191,66 @@ fn hash_source_normalized(hash: &mut blake3::Hasher, source: &str) {
 /// `// sherex-key-skip: end`: Sherex's per-program fixes, which are keyed by the program's own
 /// rules (`larp_shader::emit::rules_for`) instead, so that a fix for one program does not make
 /// every player translate every program again.
+///
+/// KPort: and the regions between `// sherex-key-only: begin` and `// sherex-key-only: end`
+/// with each line's leading `//` taken off: the lines that a change translating nothing anew
+/// (the offline pipeline creator, test code) stands in for, so that the key stays the one the
+/// translations already on disk were kept under.
 fn sherex_key_source(source: &str) -> std::borrow::Cow<'_, str> {
     const BEGIN: &str = concat!("// sherex-key-", "skip: begin");
     const END: &str = concat!("// sherex-key-", "skip: end");
-    if !source.contains(BEGIN) {
+    const ONLY_BEGIN: &str = concat!("// sherex-key-", "only: begin");
+    const ONLY_END: &str = concat!("// sherex-key-", "only: end");
+    if !source.contains(BEGIN) && !source.contains(ONLY_BEGIN) {
         return std::borrow::Cow::Borrowed(source);
     }
     let mut out = String::with_capacity(source.len());
     let mut skip = false;
+    let mut only = false;
     for line in source.split_inclusive('\n') {
         match line.trim() {
             t if t == BEGIN => skip = true,
             t if t == END => skip = false,
+            t if t == ONLY_BEGIN => only = true,
+            t if t == ONLY_END => only = false,
             _ if skip => {}
+            _ if only => {
+                let rest = line.trim_start();
+                out.push_str(&line[..line.len() - rest.len()]);
+                out.push_str(rest.strip_prefix("//").unwrap_or(rest));
+            }
             _ => out.push_str(line),
         }
     }
     std::borrow::Cow::Owned(out)
 }
 
+/// KPort: the source part of the cache's key alone (no host settings), for comparing builds:
+/// `cargo test -p larp-gpu kport_source_key -- --nocapture`.
+#[test]
+fn kport_source_key() {
+    let mut hash = blake3::Hasher::new();
+    for source in larp_shader::sources().iter().copied().chain([include_str!("shader_cache.rs")]) {
+        hash_source_normalized(&mut hash, &sherex_key_source(source));
+    }
+    println!("KPORT-SOURCE-KEY {}", hash.finalize().to_hex());
+}
+
+// Shared by the translation cache and the warm pipeline manifest (VODKA 0.7.0). KPort merge: the
+// AMD forms here are the larp AMD channel's, so their switch as this host takes it
+// (`LARP_NO_LIVE_QUADS`) stands where VODKA's `LARP_KILLS_GO_ON` did.
+pub(crate) fn hash_amd_settings(hash: &mut blake3::Hasher) {
+    if larp_shader::emit::host_amd() {
+        hash.update(b"amd");
+        if let Some(value) = larp_shader::emit::no_live_quads_key() {
+            hash.update(b"LARP_NO_LIVE_QUADS=");
+            hash.update(value.as_bytes());
+            hash.update(&[0]);
+        }
+    }
+}
 // sherex-key-skip: end
+
 fn build() -> &'static [u8; 32] {
     static BUILD: OnceLock<[u8; 32]> = OnceLock::new();
     BUILD.get_or_init(|| {
@@ -368,7 +434,12 @@ fn strips_of(depth_of_field: bool, vignette: bool, dark_edges: bool, heat_haze: 
 /// `darner-gpu` `shader_cache` (GPL-3.0-or-later, release v2026.12.04.01). The translator reads
 /// none of them, so they are not in `larp_shader::SWITCHES`: only the programs they change get
 /// keys of their own ([`postfx_key`]).
+// sherex-key-skip: begin
 pub(crate) fn postfx_asked() -> Strips {
+// sherex-key-skip: end
+// sherex-key-only: begin
+//fn postfx_asked() -> Strips {
+// sherex-key-only: end
     *ASKED.get_or_init(|| {
         let asked = strips_of(
             KEEP_DEPTH_OF_FIELD.load(Ordering::Relaxed),
