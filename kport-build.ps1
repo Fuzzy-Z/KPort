@@ -29,7 +29,7 @@ switch ($Mode) {
         $profdata = Get-ChildItem -Recurse -Filter llvm-profdata.exe (Join-Path $sysroot 'lib\rustlib') | Select-Object -First 1
         if (-not $profdata) { throw 'no llvm-profdata: rustup component add llvm-tools' }
         $raws = Get-ChildItem $pgo -Filter *.profraw
-        if (-not $raws) { throw "no profile in $pgo: play with the pgo-gen build first" }
+        if (-not $raws) { throw "no profile in ${pgo}: play with the pgo-gen build first" }
         & $profdata.FullName merge -o (Join-Path $pgo 'merged.profdata') $raws.FullName
         if ($LASTEXITCODE) { throw 'llvm-profdata merge failed' }
         $flags += " -Cprofile-use=$(Join-Path $pgo 'merged.profdata') -Cllvm-args=-pgo-warn-missing-function"

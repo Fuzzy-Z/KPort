@@ -235,8 +235,14 @@ const UNCAPPED_VIEWS: u32 = 1 << 21;
 
 // vkd3d can accept a larger heap even though replacement shaders still
 // require the portable layout (PR #204).
+// KPort merge: on an AMD card the large heap stays on (Sherex AMD 1.16.28), unless
+// `LARP_UNCAPPED_VIEWS=0`. Sherex's AMD replacement shaders (`shader-replace-amd-wide`) are
+// built for 2,097,152 views: with the portable 1,000,000 `CS_FormulaOperation` read the wrong
+// descriptors and hung an RX 7600 on entering the world (DXGI_ERROR_DEVICE_REMOVED, black
+// screen). VODKA 0.7.0 turned it off on AMD for its own translator (vodka-rdna 1e96b93).
 fn probe_large_heap(wine: bool, amd: bool, uncapped: Option<&str>) -> bool {
-    !wine && (!amd || uncapped.is_some_and(|v| v.trim() == "1"))
+    let asked = uncapped.map(str::trim);
+    !wine && (!amd || asked != Some("0"))
 }
 
 /// Picks, once, the null slot at the end of every host view heap and tells
@@ -4382,7 +4388,8 @@ mod tests {
     #[test]
     fn portable_layout_on_wine_and_radeon() {
         assert!(super::probe_large_heap(false, false, None));
-        assert!(!super::probe_large_heap(false, true, None));
+        assert!(super::probe_large_heap(false, true, None));
+        assert!(!super::probe_large_heap(false, true, Some(" 0 ")));
         assert!(super::probe_large_heap(false, true, Some("1")));
         assert!(!super::probe_large_heap(true, false, None));
         assert!(!super::probe_large_heap(true, true, Some("1")));

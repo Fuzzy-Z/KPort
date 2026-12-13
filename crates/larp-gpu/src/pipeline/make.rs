@@ -2236,7 +2236,9 @@ pub(crate) fn left_out_on_amd(hash: &str) -> bool {
     skip_glass(
         hash,
         larp_shader::emit::host_amd(),
-        GLASS_SAFE.load(Ordering::Relaxed),
+        // KPort merge: left out on every AMD card unless asked, as Sherex AMD has it (tested there);
+        // VODKA 0.7.0 keeps it on the RX 6000/7000 it calls safe (`GLASS_SAFE`).
+        GLASS_SAFE.load(Ordering::Relaxed) && false,
         *ASKED.get_or_init(|| glass_override(std::env::var("LARP_AMD_GLASS_PREPASS").ok().as_deref())),
     )
 }
