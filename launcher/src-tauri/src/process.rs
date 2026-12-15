@@ -227,7 +227,8 @@ fn mfg_menu_marked_seen(text: &str) -> Option<String> {
 
 fn overlay_theme_env(theme: &config::Theme) -> String {
     let mut parts = Vec::with_capacity(1 + theme.colors.len());
-    parts.push(theme.preset.clone());
+    // KPort: the launcher's "ember" preset is the KPort palette; the engine names it "kport".
+    parts.push(if crate::updater::KPORT && theme.preset == "ember" { "kport".to_owned() } else { theme.preset.clone() });
     for (key, value) in &theme.colors {
         parts.push(format!("{key}={value}"));
     }
@@ -643,7 +644,9 @@ fn small_card(vram: usize) -> bool {
 /// the title thinning its own textures, 3200 overflowed in Vice City; 2800 measured best on an
 /// RX 6600, 12/12 tests 23-30), else automatic.
 fn stream_budget(chosen: Option<u64>, vram: usize) -> Option<u64> {
-    chosen.or_else(|| small_card(vram).then_some(2800))
+    // KPort: 2500 MB on an 8 GB card, as JOGAR-KPort*.cmd (Sherex used 2800).
+    let kport = crate::updater::KPORT;
+    chosen.or_else(|| small_card(vram).then_some(if kport { 2500 } else { 2800 }))
 }
 
 /// Sherex AMD 1.16.28: the card budget: the one chosen, else 6500 MB on an 8 GB card (DXGI gives
@@ -651,6 +654,10 @@ fn stream_budget(chosen: Option<u64>, vram: usize) -> Option<u64> {
 /// desktop and the driver; RX 6600, 12/12 tests 16-30), else the system's.
 fn card_budget(chosen: Option<u64>, vram: usize) -> Option<u64> {
     const GIB: usize = 1 << 30;
+    // KPort: the system's budget, as JOGAR-KPort*.cmd (no 6500 MB cap).
+    if crate::updater::KPORT {
+        return chosen;
+    }
     chosen.or_else(|| (7 * GIB..9 * GIB).contains(&vram).then_some(6500))
 }
 
@@ -795,6 +802,10 @@ fn sherex_amd_env(child: &mut Command, launch: &config::LaunchOptions) {
     // (12/12 tests 16-30). A value in the launcher's own environment wins (tests).
     let own = |key: &str, value: String| std::env::var(key).unwrap_or(value);
     let hw = crate::hardware::detect();
+    // KPort: the engine's own values here, exactly as JOGAR-KPort*.cmd plays (2 DirectStorage
+    // readers: 6 once crashed the title on an RX 7600 + 5500X3D; no reservation, no RAM cap, the
+    // engine's texture levels).
+    if !crate::updater::KPORT {
     child.env(
         "LARP_DSTORAGE_WORKERS",
         own("LARP_DSTORAGE_WORKERS", dstorage_workers(hw.logical_cores()).to_string()),
@@ -811,6 +822,7 @@ fn sherex_amd_env(child: &mut Command, launch: &config::LaunchOptions) {
         // The streaming pressure at the system's budget (the engine's valve) takes the place of the
         // automatic texture levels, which held every texture 2-3 levels down ("massinha").
         child.env("LARP_AUTO_TEXTURES", own("LARP_AUTO_TEXTURES", "0".into()));
+    }
     }
     // Ray tracing held back on the first frames of each entry into the world (AMD cards hung there).
     child.env("LARP_RT_HOLD_FRAMES", launch.rt_hold_frames.unwrap_or(300).to_string());
@@ -1757,10 +1769,10 @@ mod tests {
     #[test]
     fn the_1_16_28_defaults_for_small_cards() {
         const GIB: usize = 1 << 30;
-        assert_eq!(stream_budget(None, 8 * GIB - (200 << 20)), Some(2800));
+        assert_eq!(stream_budget(None, 8 * GIB - (200 << 20)), Some(2500)); // KPort (Sherex: 2800)
         assert_eq!(stream_budget(Some(3000), 8 * GIB), Some(3000));
         assert_eq!(stream_budget(None, 16 * GIB), None);
-        assert_eq!(card_budget(None, 8 * GIB - (200 << 20)), Some(6500));
+        assert_eq!(card_budget(None, 8 * GIB - (200 << 20)), None); // KPort: the system's budget (Sherex: 6500)
         assert_eq!(card_budget(None, 6 * GIB), None);
         assert_eq!(card_budget(None, 12 * GIB), None);
         assert_eq!(card_budget(Some(6000), 8 * GIB), Some(6000));

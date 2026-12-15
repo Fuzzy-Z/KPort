@@ -1,0 +1,48 @@
+KPORT 1.0.0  (motor VODKA 0.7.0 + tradutor AMD do Sherex AMD 1.16.28)
+=====================================================================
+
+Motor da VODKA 0.7.0 com o tradutor de shaders e os shaders AMD do Sherex AMD, ajustado para placas Radeon de 8 GB.
+Testado numa RX 7600 8 GB + Ryzen 5 5500X3D + 16 GB de RAM, Windows 11.
+
+ESTE PACOTE NAO TEM NENHUM ARQUIVO DO JOGO. Use a sua propria copia.
+Codigo-fonte: https://github.com/Fuzzy-Z/KPort
+
+COMO JOGAR
+----------
+1. Extraia o zip inteiro numa pasta (fora da pasta do jogo). Nao abra de dentro do zip.
+2. Abra o KPort.exe. Na primeira vez, indique a pasta do jogo (a que tem o game_scarlett_master.exe).
+   O vodka.exe ao lado e achado sozinho.
+3. Clique em Jogar. Na primeira vez os pipelines sao preparados (barra azul no topo da tela); depois ficam salvos
+   e as proximas aberturas sao rapidas.
+
+Sem o launcher: JOGAR-KPort.cmd  (pergunta a pasta do jogo na primeira vez e guarda em jogo.txt).
+
+TECLAS NO JOGO
+--------------
+F9  = painel de desempenho (fps, tempo de quadro, VRAM)
+F10 = menu de configuracoes (resolucao, upscaler, limite de fps...)
+
+ONDE FICAM AS COISAS
+--------------------
+Saves e configuracoes:  %LOCALAPPDATA%\sherex-kport070\data
+Shaders e pipelines:    %LOCALAPPDATA%\sherex-amd\cache   (o mesmo do Sherex AMD: quem ja jogou Sherex
+                        nao compila tudo de novo)
+
+AVISOS
+------
+- O antivirus do Windows as vezes marca o vodka.exe como "Trojan:Win32/Bearfoos.A!ml". E um falso positivo da
+  deteccao por IA (o exe nao e assinado). Se acontecer: Seguranca do Windows > Historico de protecao > Permitir.
+  Se preferir, compile voce mesmo a partir do codigo-fonte.
+- Processador com AVX2 (Intel de 2013 em diante, AMD Ryzen).
+- Placa de 8 GB: use o console Series S.
+
+CREDITOS
+--------
+VODKA (skuza)              https://github.com/skuza-oss/vodka        o motor
+Sherex AMD (lyrio4148-code) https://github.com/lyrio4148-code/Sherex-AMD  tradutor e shaders AMD, launcher
+larp                        a camada de compatibilidade original
+Lista completa: CREDITS.md. Licencas na pasta licencas\.
+
+LICENCA
+-------
+GPL-3.0 (LICENSE.txt). O codigo-fonte desta versao esta no repositorio acima.

@@ -41,3 +41,4 @@ node_modules/
 /target-test/
 /target-pgo-gen/
 /target-pgo-use/
+/target-generic/

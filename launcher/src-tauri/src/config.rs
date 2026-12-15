@@ -157,11 +157,13 @@ impl Default for LaunchOptions {
             ds_trigger_strength: "strong".into(),
             ds_lightbar: "dynamic".into(),
             ds_haptics: true,
-            dstorage_cache_gb: None,
+            // KPort: 4 GB, as JOGAR-KPort*.cmd (the engine's own is 256 GB).
+            dstorage_cache_gb: Some(4),
             use_mfg_unlocker: false,
             mfg_unlocker: PathBuf::new(),
             keyboard_mouse: false,
-            async_compute: false,
+            // KPort: on, as JOGAR-KPort-async.cmd (fewer stutters on the RX 7600).
+            async_compute: true,
             defer_lists: true,
             rt_hold_frames: Some(300),
             auto_update: true,
