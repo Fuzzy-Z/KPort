@@ -191,6 +191,7 @@ const RUNTIME_ONLY: &[&str] = &[
     // Sherex AMD (VIctory 8 GB): the disk readers and the store kept in RAM (no pipeline description follows)
     "LARP_DSTORAGE_WORKERS",
     "LARP_DSTORAGE_RAM_MB",
+    "LARP_DSTORAGE_PREFETCH",
     // Sherex AMD (VIctory 8 GB): the card's memory reserved and the shared memory's guard (no pipeline description follows)
     "LARP_VRAM_RESERVE_PCT",
     "LARP_SHARED_GUARD",
