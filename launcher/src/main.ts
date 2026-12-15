@@ -126,7 +126,7 @@ const TITLE_CASE: Values = {
 
 const MAX_LOG_LINES = 8000
 /** Sherex AMD: the VODKA release this Sherex build's engine is based on. */
-const VODKA_BASE = '0.6.3'
+const VODKA_BASE = '0.7.0'
 const app = document.querySelector<HTMLDivElement>('#app')!
 
 /* Application State */
@@ -661,7 +661,7 @@ function getPageTitleHtml(): string {
   if (tab !== 'Play') return esc(tab)
   if (process?.active && process.kind === 'play') return t('Playing <b>GTA VI</b>', 'Jogando <b>GTA VI</b>')
   if (process?.active && process.kind === 'shaders') return t('Preparing <b>shaders</b>', 'Preparando <b>shaders</b>')
-  if (!ready) return t('Set up <b>Sherex</b>', 'Configure o <b>Sherex</b>')
+  if (!ready) return t('Set up <b>KPort</b>', 'Configure o <b>KPort</b>')
   return t('Ready to <b>play</b>', 'Pronto para <b>jogar</b>')
 }
 
@@ -669,8 +669,8 @@ function getTopbarSubtitle(): string {
   switch (tab) {
     case 'Play':
       return ready
-        ? `Sherex AMD v${boot?.appVersion ?? ''} · base VODKA ${VODKA_BASE} · Quick settings save automatically and apply when the game starts.`
-        : 'Two steps: point Sherex at the game and at vodka.exe. Everything else is set up for you.'
+        ? `KPort · base VODKA ${VODKA_BASE} · Quick settings save automatically and apply when the game starts.`
+        : 'Two steps: point KPort at the game and at vodka.exe. Everything else is set up for you.'
     case 'Setup':
       return 'Checks your PC for the usual causes of crashes and low FPS, and fixes them in one click.'
     case 'Settings':
@@ -4826,11 +4826,10 @@ function toggleVerPop(): void {
 /** The chip and the card's version, edition and update state. */
 function drawVerChip(): void {
   const version = boot?.appVersion || ''
-  const rdna = boot?.appEdition === 'rdna'
   const chipVer = el('ver-chip-ver')
-  if (chipVer) chipVer.textContent = `${rdna ? 'Sherex RDNA' : 'Sherex'} v${version}`
+  if (chipVer) chipVer.textContent = `KPort v${version}`
   const kicker = document.querySelector('.ver-pop-kicker')
-  if (kicker) kicker.textContent = rdna ? 'Sherex RDNA' : 'Sherex AMD'
+  if (kicker) kicker.textContent = 'KPort'
   const popVer = document.querySelector('.ver-pop-ver')
   if (popVer) popVer.textContent = `v${version}`
   const wrap = el('rail-update')
@@ -5421,9 +5420,9 @@ function mountShell(): void {
 
       <div class="shell">
         <aside class="rail" aria-label="Launcher navigation">
-          <div class="wordmark" data-tauri-drag-region aria-label="Sherex AMD, base VODKA ${VODKA_BASE}">
-            <span class="wordmark-name" data-tauri-drag-region>SHEREX</span>
-            <span class="wordmark-by" data-tauri-drag-region>AMD · base VODKA ${VODKA_BASE}</span>
+          <div class="wordmark" data-tauri-drag-region aria-label="KPort, base VODKA ${VODKA_BASE}">
+            <span class="wordmark-name" data-tauri-drag-region>KPORT</span>
+            <span class="wordmark-by" data-tauri-drag-region>base VODKA ${VODKA_BASE}</span>
           </div>
           <nav class="rail-nav" role="tablist" aria-orientation="vertical" aria-label="Primary views">
             ${TABS.map(
@@ -5442,34 +5441,38 @@ function mountShell(): void {
             ).join('')}
           </nav>
           <div class="rail-footer">
-            <div class="rail-links">
-              <button type="button" class="rail-link fluxer" data-action="open-link" data-link="fluxer" title="Join the VODKA server on Fluxer">
-                <span class="rail-link-icon">${icons.chat}</span>
-                <span class="rail-link-text"><strong>Join Fluxer</strong><small>VODKA community</small></span>
+            <div class="rail-credits" data-no-i18n>
+              <span class="rail-credits-title">Créditos</span>
+              <button type="button" class="rail-credit" data-action="open-link" data-link="vodka" title="github.com/skuza-oss/vodka">
+                <strong>VODKA</strong><small>skuza-oss · motor</small>
               </button>
+              <button type="button" class="rail-credit" data-action="open-link" data-link="sherex" title="github.com/lyrio4148-code/Sherex-AMD">
+                <strong>Sherex AMD</strong><small>lyrio4148-code · AMD</small>
+              </button>
+              <span class="rail-credits-note">Baseado no larp · GPL-3.0</span>
             </div>
             <div class="ver-wrap" id="rail-update" data-no-i18n>
               <button type="button" class="ver-chip" id="ver-chip" data-action="toggle-ver-pop" aria-haspopup="dialog" aria-expanded="false">
                 <span class="ver-chip-dot" id="ver-chip-dot"></span>
                 <span class="ver-chip-text">
-                  <strong id="ver-chip-ver">${boot?.appEdition === 'rdna' ? 'Sherex RDNA' : 'Sherex'} v${esc(boot?.appVersion || '')}</strong>
+                  <strong id="ver-chip-ver">KPort v${esc(boot?.appVersion || '')}</strong>
                   <small id="ver-chip-sub">${esc(t('Up to date', 'Atualizado'))}</small>
                 </span>
                 <svg class="ver-chip-caret" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
               </button>
               <div class="ver-pop" id="ver-pop" role="dialog" aria-label="${esc(t('Version and updates', 'Versão e atualizações'))}">
                 <div class="ver-pop-head">
-                  <span class="ver-pop-kicker">${esc(boot?.appEdition === 'rdna' ? 'Sherex RDNA' : 'Sherex AMD')}</span>
+                  <span class="ver-pop-kicker">KPort</span>
                   <strong class="ver-pop-ver">v${esc(boot?.appVersion || '')}</strong>
                   <span class="ver-pop-base">${esc(t('base', 'base'))} VODKA ${VODKA_BASE}</span>
                 </div>
                 <p class="ver-pop-status" id="ver-pop-status"></p>
-                <button type="button" class="btn sm rail-update-now" id="rail-update-btn" data-action="update-now">${esc(t('Check for updates', 'Procurar atualização'))}</button>
-                <button type="button" class="btn sm ver-pop-catalog" data-action="open-versions">
+                <button type="button" class="btn sm rail-update-now" id="rail-update-btn" data-action="update-now" hidden>${esc(t('Check for updates', 'Procurar atualização'))}</button>
+                <button type="button" class="btn sm ver-pop-catalog" data-action="open-versions" hidden>
                   <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 3.5h11M2.5 8h11M2.5 12.5h7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
                   <span>${esc(t('Version catalog', 'Catálogo de versões'))}</span>
                 </button>
-                <button type="button" class="btn sm ver-pop-clean" data-action="open-clean">
+                <button type="button" class="btn sm ver-pop-clean" data-action="open-clean" hidden>
                   <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
                   <span>${esc(t('Full clean (for bugs)', 'Limpeza total (para bugs)'))}</span>
                 </button>

@@ -1696,25 +1696,42 @@ fn progress() {
     }
 }
 
-/// The progress panel: the count, and a bar under it.
+/// The progress panel (KPort): a title band, the percentage, a bar, and
+/// the count under it. Drawn only when the count changes (at most four
+/// times a second), like before.
 fn progress_panel(made: u64, of: u64) -> crate::overlay::Panel {
     use crate::overlay::{Band, Panel, Row, Span, Tone};
-    const COLUMNS: u16 = 40;
-    let count = format!("{made} / {of}");
+    const COLUMNS: u16 = 44;
+    let right = |text: String, tone| Span { column: COLUMNS.saturating_sub(text.len() as u16), text, tone };
+    let percent = if of == 0 { 100 } else { made * 100 / of };
     let filled = if of == 0 { u16::MAX } else { (made * u64::from(u16::MAX) / of) as u16 };
     Panel {
         columns: COLUMNS,
         rows: vec![
             Row {
-                band: Band::Plain,
+                band: Band::Title,
                 spans: vec![
-                    Span { column: 0, text: "Compiling pipelines".into(), tone: Tone::Text },
-                    Span { column: COLUMNS - count.len() as u16, text: count, tone: Tone::Value },
+                    Span { column: 0, text: "KPORT".into(), tone: Tone::Value },
+                    right("pipelines".into(), Tone::Dim),
                 ],
             },
             Row {
-                band: Band::Meter { parts: vec![(filled, crate::overlay::accent_rgb())], mark: None, thick: 4 },
+                band: Band::Plain,
+                spans: vec![
+                    Span { column: 0, text: "Preparando pipelines".into(), tone: Tone::Heading },
+                    right(format!("{percent}%"), Tone::Value),
+                ],
+            },
+            Row {
+                band: Band::Meter { parts: vec![(filled, crate::overlay::accent_rgb())], mark: None, thick: 6 },
                 spans: Vec::new(),
+            },
+            Row {
+                band: Band::Plain,
+                spans: vec![
+                    Span { column: 0, text: "salvo para as proximas vezes".into(), tone: Tone::Dim },
+                    right(format!("{made} / {of}"), Tone::Dim),
+                ],
             },
         ],
     }

@@ -259,11 +259,14 @@ impl Config {
                 PathBuf::new()
             }
         });
+        // KPort: saves and settings in %LOCALAPPDATA%\sherex-kport070 (as JOGAR-KPort*.cmd), the
+        // shader and pipeline cache shared with Sherex in %LOCALAPPDATA%\sherex-amd.
         // Sherex AMD: saves, settings and caches in %LOCALAPPDATA%\sherex-amd, as the Sherex
         // launcher scripts keep them (so the F10 settings and compiled pipelines carry over).
         let sherex = env::var_os("LOCALAPPDATA").map(|d| PathBuf::from(d).join("sherex-amd"));
+        let kport = env::var_os("LOCALAPPDATA").map(|d| PathBuf::from(d).join("sherex-kport070"));
         let data_dir = from_env("LARP_DATA_DIR").unwrap_or_else(|| {
-            sherex.as_ref().map_or_else(|| base.join("data"), |d| d.join("data"))
+            kport.as_ref().map_or_else(|| base.join("data"), |d| d.join("data"))
         });
         let cache_dir = from_env("LARP_CACHE_DIR").unwrap_or_else(|| {
             sherex.as_ref().map_or_else(|| base.join("cache"), |d| d.join("cache"))
@@ -441,6 +444,7 @@ pub fn is_launcher_exe(path: &Path) -> bool {
             n.eq_ignore_ascii_case("vodka-launcher.exe")
                 || n.eq_ignore_ascii_case("larp-launcher.exe")
                 || n.eq_ignore_ascii_case("sherex-launcher.exe")
+                || n.eq_ignore_ascii_case("KPort.exe")
         });
     if by_name {
         return true;

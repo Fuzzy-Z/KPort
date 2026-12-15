@@ -20,6 +20,10 @@ use crate::{config::Config, process};
 /// never from VODKA's (NVIDIA builds).
 pub const REPO: &str = "lyrio4148-code/Sherex-AMD";
 
+/// KPort: this launcher runs a locally built engine; the Sherex updater, version catalog and
+/// "Limpeza total" are off so they never replace it or delete the shared pipeline cache.
+pub const KPORT: bool = true;
+
 /// Where releases are published. GitHub is asked first; the mirror on
 /// git.gtahub.st (Forgejo, same release JSON shape) is used when GitHub
 /// cannot be reached or its download fails.
@@ -160,6 +164,9 @@ fn prune_owned(install_dir: &Path, keep: &std::collections::HashSet<String>) -> 
 /// older version left in [`OWNED_DIRS`] (a release extracted over an older one by hand) goes.
 /// Nothing happens without a manifest.
 pub fn prune_stale_files() {
+    if KPORT {
+        return;
+    }
     let Some(install_dir) = std::env::current_exe().ok().and_then(|exe| exe.parent().map(Path::to_owned)) else {
         return;
     };
@@ -400,6 +407,11 @@ fn append_suffix(path: &Path, suffix: &str) -> PathBuf {
 /// Sherex AMD: with `test` (the test channel) the newest release of this edition, test ones
 /// included; Sherex RDNA always looks among its own releases.
 pub fn check(base: &Path, test: bool) -> Result<UpdateInfo> {
+    // KPort: no updates from the Sherex releases (they would replace the KPort engine).
+    if KPORT {
+        let _ = (base, test);
+        return Ok(nothing_newer());
+    }
     let pc = crate::compat::Pc::detect();
     let mut info = if test || rdna_edition() {
         match newest(test) {
@@ -474,6 +486,9 @@ fn from_entry(r: &ReleaseEntry) -> UpdateInfo {
 /// it costs nothing when nothing changed (HTTP 304). When the API refuses, the kept list answers,
 /// with the newer releases of the public release feed (no API, no limit) added to it.
 pub fn list_releases() -> Result<Vec<ReleaseEntry>> {
+    if KPORT {
+        return Ok(Vec::new());
+    }
     let cached = read_list_cache();
     match list_from_api(cached.as_ref()) {
         Ok(list) => Ok(list),
@@ -1175,6 +1190,10 @@ pub fn install_and_restart(
     tag: Option<&str>,
     test: bool,
 ) -> Result<UpdateInfo> {
+    if KPORT {
+        let _ = (app, base, core_exe, tag, test);
+        bail!("KPort: atualizacao automatica desligada (o KPort e compilado localmente).");
+    }
     let info = match tag {
         Some(tag) => {
             ensure!(

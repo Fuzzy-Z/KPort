@@ -1376,6 +1376,7 @@ select:disabled {
   .nav-label,
   .nav-meta,
   .rail-link-text,
+  .rail-credits,
   .rail-update-label {
     display: none;
   }
@@ -2471,3 +2472,56 @@ select:disabled {
 
 .gfx-preset { display: block; }
 .gfx-preset .section-head { margin-bottom: 12px; }
+
+/* KPort: credits at the bottom of the rail (static, no animation) */
+.rail-credits {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  background: var(--bg);
+}
+
+.rail-credits-title {
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.rail-credit {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  padding: 3px 0;
+  border: 0;
+  background: none;
+  color: var(--fg);
+  cursor: pointer;
+  text-align: left;
+}
+
+.rail-credit strong {
+  font-size: 12.5px;
+  font-weight: 800;
+}
+
+.rail-credit small {
+  font-size: 11px;
+  color: var(--fg-subtle);
+  white-space: nowrap;
+}
+
+.rail-credit:hover strong {
+  color: var(--accent);
+}
+
+.rail-credits-note {
+  font-size: 10.5px;
+  color: var(--fg-subtle);
+}

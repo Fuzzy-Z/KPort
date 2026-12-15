@@ -745,7 +745,10 @@ mod sampler {
                 head.push(span(0, "-", Tone::Dim));
                 head.push(span(3, "fps", Tone::Dim));
             }
-            let mut rows = vec![Row { band: Band::Head, spans: head }];
+            let mut rows = vec![
+                Row { band: Band::Title, spans: vec![span(0, "KPORT", Tone::Value), right("F9".to_string(), Tone::Dim)] },
+                Row { band: Band::Head, spans: head },
+            ];
             if let Some([rw, rh, ow, oh]) = crate::dlss::dispatch_sizes() {
                 rows.push(line("Render", format!("{rw}x{rh} > {ow}x{oh}"), Tone::Value));
             }
@@ -897,7 +900,7 @@ mod sampler {
             s.minute.extend([5.0; 120]);
             s.times.extend([5.0; GRAPH]);
             let panel = s.panel();
-            let head = &panel.rows[0].spans;
+            let head = &panel.rows[1].spans;
             assert_eq!(head[0].text, "160");
             assert_eq!(head.last().unwrap().text, "6.2 ms");
 
@@ -905,7 +908,7 @@ mod sampler {
             s.minute = VecDeque::from([20.0, 30.0]);
             s.times.clone_from(&s.minute);
             let panel = s.panel();
-            assert_eq!(panel.rows[0].spans[0].text, "40");
+            assert_eq!(panel.rows[1].spans[0].text, "40");
         }
 
         #[test]

@@ -175,6 +175,10 @@ fn start_process(
 /// Sherex AMD: "Limpeza total" (`cleanup`).
 #[tauri::command]
 async fn clean_all(state: State<'_, Launcher>, config: Config, keep_saves: bool) -> Reply<cleanup::Report> {
+    if updater::KPORT {
+        let _ = (&config, keep_saves);
+        return Err("KPort: a limpeza total fica desligada (apagaria o cache de pipelines).".into());
+    }
     if state.runner.busy() {
         return Err("Feche o jogo antes da limpeza.".into());
     }
@@ -313,6 +317,9 @@ async fn install_update(
 /// Community links the launcher may open. Only these fixed URLs are accepted.
 const COMMUNITY_LINKS: &[(&str, &str)] = &[
     ("fluxer", "https://fluxer.gg/KWtkSeP9"),
+    // KPort: the credits at the bottom of the rail.
+    ("vodka", "https://github.com/skuza-oss/vodka"),
+    ("sherex", "https://github.com/lyrio4148-code/Sherex-AMD"),
     ("larpcity-releases", "https://github.com/larpcity/larp/releases"),
     ("nvidia-driver", "https://www.nvidia.com/en-us/geforce/drivers/"),
     // Sherex AMD: where the Sherex AMD updates are published (the updater downloads from here).

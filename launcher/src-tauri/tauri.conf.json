@@ -1,25 +1,26 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Sherex AMD",
+  "productName": "KPort",
+  "mainBinaryName": "KPort",
   "version": "1.16.28",
-  "identifier": "app.sherex.amd",
+  "identifier": "app.kport",
   "build": {
-    "beforeDevCommand": "pnpm dev",
+    "beforeDevCommand": "npm run dev",
     "devUrl": "http://127.0.0.1:1420",
-    "beforeBuildCommand": "pnpm build",
+    "beforeBuildCommand": "npm run build",
     "frontendDist": "../dist"
   },
   "app": {
     "windows": [{
       "label": "main",
       "create": false,
-      "title": "Sherex AMD 1.16.28 (base VODKA 0.6.3)",
+      "title": "KPort (base VODKA 0.7.0)",
       "decorations": false,
       "width": 1040,
       "height": 700,
       "minWidth": 820,
       "minHeight": 560,
-      "backgroundColor": "#0c0b0a"
+      "backgroundColor": "#04060c"
     }],
     "security": {
       "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src ipc: http://ipc.localhost"

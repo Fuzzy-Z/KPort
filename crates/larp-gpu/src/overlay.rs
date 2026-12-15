@@ -233,8 +233,8 @@ impl Look {
 
 /// Theme palette for all in-game overlays (F9 performance HUD, F10 settings
 /// menu, and pipeline compilation banner). Mirrors the VODKA launcher's CSS
-/// design tokens (`launcher/src/theme.css`), defaulting to **Ember** (dark
-/// volcanic charcoal & orange) and overridable via `LARP_OVERLAY_THEME`.
+/// design tokens (`launcher/src/theme.css`), defaulting to **KPort** (dark
+/// navy & black, blue accent) and overridable via `LARP_OVERLAY_THEME`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct OverlayPalette {
     bg: [u8; 3],
@@ -268,6 +268,23 @@ fn parse_hex_rgb(value: &str) -> Option<[u8; 3]> {
 }
 
 impl OverlayPalette {
+    /// KPort: dark navy and black, with a blue accent (the default).
+    const KPORT: Self = Self {
+        bg: [0x04, 0x06, 0x0c],
+        bg_elevated: [0x0a, 0x10, 0x1f],
+        surface: [0x0e, 0x17, 0x2b],
+        surface_hover: [0x16, 0x22, 0x3d],
+        border: [0x17, 0x24, 0x40],
+        border_strong: [0x26, 0x3a, 0x66],
+        fg: [0xe6, 0xee, 0xfb],
+        fg_muted: [0x93, 0xa4, 0xc4],
+        fg_subtle: [0x5b, 0x6b, 0x8c],
+        accent: [0x3b, 0x82, 0xf6],
+        ok: [0x4a, 0xde, 0x80],
+        warn: [0xfb, 0xbf, 0x24],
+        danger: [0xf8, 0x71, 0x71],
+    };
+
     const EMBER: Self = Self {
         bg: [0x0c, 0x0b, 0x0a],
         bg_elevated: [0x14, 0x12, 0x10],
@@ -366,6 +383,7 @@ impl OverlayPalette {
 
     fn from_preset(name: &str) -> Option<Self> {
         match name.trim().to_ascii_lowercase().as_str() {
+            "kport" => Some(Self::KPORT),
             "ember" => Some(Self::EMBER),
             "obsidian" => Some(Self::OBSIDIAN),
             "paper" => Some(Self::PAPER),
@@ -377,7 +395,7 @@ impl OverlayPalette {
     }
 
     fn parse(spec: &str) -> Self {
-        let mut p = Self::EMBER;
+        let mut p = Self::KPORT;
         for part in spec.split(';').map(str::trim).filter(|s| !s.is_empty()) {
             if let Some((key, val)) = part.split_once('=') {
                 if key.eq_ignore_ascii_case("preset") {
@@ -426,7 +444,7 @@ fn palette() -> &'static OverlayPalette {
             .ok()
             .filter(|s| !s.trim().is_empty())
             .map(|s| OverlayPalette::parse(&s))
-            .unwrap_or(OverlayPalette::EMBER)
+            .unwrap_or(OverlayPalette::KPORT)
     })
 }
 
@@ -575,6 +593,7 @@ fn raster(panel: &Panel, look: Look) -> Picture {
             Band::Title => {
                 fill(one, y0, width - one, y1, p.bg_elevated);
                 fill(one, y1.saturating_sub(one), width - one, y1, p.border);
+                fill(one, y0, one + px(3).max(1), y1, p.accent);
             }
             Band::Selected | Band::Slider { selected: true, .. } => {
                 let left = px(look.margin / 2);
@@ -1151,7 +1170,8 @@ mod theme_tests {
         assert_eq!(OverlayPalette::parse("ember"), OverlayPalette::EMBER);
         assert_eq!(OverlayPalette::parse("paper"), OverlayPalette::PAPER);
         assert_eq!(OverlayPalette::parse("ink"), OverlayPalette::INK);
-        assert_eq!(OverlayPalette::parse("unknown"), OverlayPalette::EMBER);
+        assert_eq!(OverlayPalette::parse("kport"), OverlayPalette::KPORT);
+        assert_eq!(OverlayPalette::parse("unknown"), OverlayPalette::KPORT);
 
         let custom = OverlayPalette::parse("obsidian;accent=#ff5500;bg=#101010;ok=#00ff88");
         assert_eq!(custom.bg, [0x10, 0x10, 0x10]);

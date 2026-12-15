@@ -1977,6 +1977,82 @@ fn piece_at(start: usize, len: usize, piece: usize) -> (usize, usize) {
     (lo, hi)
 }
 
+/// KPort: the copies in the card's memory by the time since their last use
+/// (under 1 s, 1 to 10 s, 10 to 60 s, over 60 s): their bytes, and of the
+/// idle ones, the bytes of the copies nothing but the copy itself holds (no
+/// list, no descriptor slot, not the layer's own): those that could be let
+/// go. Said with the card's memory summary (`crate::cardmem`).
+pub(crate) fn card_idle_line() {
+    const LIMITS_MS: [u64; 3] = [1_000, 10_000, 60_000];
+    let now = crate::host::moment() & 0xffff_ffff;
+    let mut bytes = [0u64; 4];
+    let mut free = [0u64; 4];
+    let mut count = [0u64; 4];
+    {
+        let carded = CARDED.lock().unwrap_or_else(|e| e.into_inner());
+        for weak in carded.iter() {
+            let Some(s) = weak.upgrade() else { continue };
+            let age_ms = now.saturating_sub(s.used.load(Ordering::Relaxed) & 0xffff_ffff) * 100;
+            let bucket = LIMITS_MS.iter().position(|&l| age_ms < l).unwrap_or(3);
+            bytes[bucket] += s.len;
+            count[bucket] += 1;
+            // The upgrade's reference and the one owner's, at most.
+            if !s.owned && Arc::strong_count(&s) <= 2 && crate::host::references(&s.buffer) == 1 {
+                free[bucket] += s.len;
+            }
+        }
+    }
+    // Mapped windows (in the card's memory, the CPU writes them): by age,
+    // and those only the list holds.
+    let mut win = [0u64; 4];
+    let mut win_free = [0u64; 4];
+    let mut win_count = 0u64;
+    {
+        let loose = LOOSE.lock().unwrap_or_else(|e| e.into_inner());
+        for s in loose.values() {
+            if !s.mapped {
+                continue;
+            }
+            let age_ms = now.saturating_sub(s.used.load(Ordering::Relaxed) & 0xffff_ffff) * 100;
+            let bucket = LIMITS_MS.iter().position(|&l| age_ms < l).unwrap_or(3);
+            win[bucket] += s.len;
+            win_count += 1;
+            if Arc::strong_count(s) == 1 && crate::host::references(&s.buffer) == 1 {
+                win_free[bucket] += s.len;
+            }
+        }
+    }
+    let mb = |b: u64| b >> 20;
+    tracing::info!(
+        mapped_windows_mb = mb(MAPPED[0].load(Ordering::Relaxed)),
+        mapped_windows = win_count,
+        win_under_1s_mb = mb(win[0]),
+        win_1_to_10_mb = mb(win[1]),
+        win_10_to_60_mb = mb(win[2]),
+        win_over_60s_mb = mb(win[3]),
+        win_free_over_10s_mb = mb(win_free[2] + win_free[3]),
+        owned = OWNED_LIVE[0].load(Ordering::Relaxed),
+        owned_mb = mb(OWNED_LIVE[1].load(Ordering::Relaxed)),
+        uploaded = UPLOADED_LIVE[0].load(Ordering::Relaxed),
+        uploaded_mb = mb(UPLOADED_LIVE[1].load(Ordering::Relaxed)),
+        card_sides_mb = mb(CARD_BYTES[0].load(Ordering::Relaxed)),
+        befores_mb = mb(CARD_BYTES[1].load(Ordering::Relaxed)),
+        "KPort: title memory copies on the card by kind"
+    );
+    tracing::info!(
+        under_1s_mb = mb(bytes[0]),
+        s1_to_10_mb = mb(bytes[1]),
+        s10_to_60_mb = mb(bytes[2]),
+        over_60s_mb = mb(bytes[3]),
+        free_1_to_10_mb = mb(free[1]),
+        free_10_to_60_mb = mb(free[2]),
+        free_over_60_mb = mb(free[3]),
+        copies = count.iter().sum::<u64>(),
+        idle_over_10s = count[2] + count[3],
+        "KPort: copies of title memory on the card by time since their last use"
+    );
+}
+
 /// Copies of windows outside buffers let go since the start, and their
 /// bytes.
 static LET_GO: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
@@ -2170,11 +2246,11 @@ impl Shadow {
 
     /// An answer of [`find`] the bind path kept (`crate::draw`) is used again: a window's use is noted
     /// as [`loose`] notes each ask, so that [`let_go_idle`] lets it go only
-    /// after the idle time from its last use.
+    /// after the idle time from its last use. KPort: every copy's use is
+    /// noted, not only a window's, so the copies on the card that nothing
+    /// used for a while can be counted ([`card_idle_line`]).
     pub(crate) fn used_again(&self) {
-        if self.window {
-            crate::host::note_used(&self.used);
-        }
+        crate::host::note_used(&self.used);
     }
 
     /// A use by `list` of `len` bytes at `address` of a copy it asked for
@@ -2215,6 +2291,8 @@ impl Shadow {
     pub(crate) fn refresh(self: &Arc<Self>, list: &HostList, address: u64, len: u64, ask: crate::askwhy::Ask) {
         let _zone = larp_tracy::zone_fine!("mirror: refresh asked");
         self.place.asked(ask.who());
+        // KPort: the use noted for every copy ([`card_idle_line`]).
+        crate::host::note_used(&self.used);
         // The layer's card buffer: only held.
         if self.owned {
             self.owned_use(list, address, len, ask);
