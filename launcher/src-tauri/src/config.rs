@@ -128,7 +128,7 @@ pub struct LaunchOptions {
 }
 
 /// Sherex AMD: see [`LaunchOptions::sherex_defaults`].
-pub const SHEREX_DEFAULTS: u32 = 1;
+pub const SHEREX_DEFAULTS: u32 = 2;
 
 impl Default for LaunchOptions {
     fn default() -> Self {
@@ -146,8 +146,10 @@ impl Default for LaunchOptions {
             dlss_int8: "off".into(),
             rt: "hardware".into(),
             mip_bias: None,
-            subrender_workers: 8,
-            lazy_pipelines: false,
+            // KPort 1.1.0: 6, as JOGAR-KPort.cmd (19/12 A/B: 2 hitches a minute against 14-18).
+            subrender_workers: 6,
+            // KPort 1.1.0: on, as JOGAR-KPort.cmd (hitches 100-150/min down to 1-19/min, 19/12).
+            lazy_pipelines: true,
             perf_overlay: false,
             ultrawide: false,
             allow_tearing: true,
@@ -213,8 +215,16 @@ fn migrate_sherex_defaults(launch: &mut LaunchOptions) -> bool {
     if launch.sherex_defaults >= SHEREX_DEFAULTS {
         return false;
     }
-    if launch.stream_budget == Some(2500) {
+    if launch.sherex_defaults < 1 && launch.stream_budget == Some(2500) {
         launch.stream_budget = None;
+    }
+    // KPort 1.1.0 (2): the old defaults, 8 recording threads and pipelines all at start, go to
+    // JOGAR-KPort.cmd's; other values were chosen and stay.
+    if launch.sherex_defaults < 2 {
+        if launch.subrender_workers == 8 {
+            launch.subrender_workers = 6;
+        }
+        launch.lazy_pipelines = true;
     }
     launch.sherex_defaults = SHEREX_DEFAULTS;
     true
@@ -568,6 +578,21 @@ mod tests {
         assert_eq!(new.stream_budget, None);
         assert!(new.anti_lag);
         assert!(!migrate_sherex_defaults(&mut new));
+    }
+
+    #[test]
+    fn a_kport_1_0_config_moves_to_the_cmd_threads_and_lazy_pipelines() {
+        let mut old: Config = serde_json::from_str(
+            r#"{"launch": {"sherexDefaults": 1, "subrenderWorkers": 8, "lazyPipelines": false}}"#,
+        )
+        .unwrap();
+        assert!(migrate_sherex_defaults(&mut old.launch));
+        assert_eq!(old.launch.subrender_workers, 6);
+        assert!(old.launch.lazy_pipelines);
+        let mut chosen: Config =
+            serde_json::from_str(r#"{"launch": {"sherexDefaults": 1, "subrenderWorkers": 4}}"#).unwrap();
+        migrate_sherex_defaults(&mut chosen.launch);
+        assert_eq!(chosen.launch.subrender_workers, 4);
     }
 
     #[test]

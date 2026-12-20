@@ -1,4 +1,4 @@
-KPORT 1.0.0  (motor VODKA 0.7.0 + tradutor AMD do Sherex AMD 1.16.28)
+KPORT 1.1.0  (motor VODKA 0.7.0 + tradutor AMD do Sherex AMD 1.16.28)
 =====================================================================
 
 Motor da VODKA 0.7.0 com o tradutor de shaders e os shaders AMD do Sherex AMD, ajustado para placas Radeon de 8 GB.
@@ -21,6 +21,12 @@ TECLAS NO JOGO
 --------------
 F9  = painel de desempenho (fps, tempo de quadro, VRAM)
 F10 = menu de configuracoes (resolucao, upscaler, limite de fps...)
+
+CONFIGURACOES DE FABRICA
+------------------------
+Na primeira vez o jogo comeca com as configuracoes da pasta config\ (as mesmas do PC de teste: FSR
+qualidade, 60 fps, texturas 2 niveis abaixo, efeitos no baixo). Depois mude a vontade no F10; se ja
+existir um settings.ini seu, ele nao e trocado.
 
 ONDE FICAM AS COISAS
 --------------------

@@ -364,6 +364,10 @@ const SHEREX_LARP_ENV_KEYS: &[&str] = &[
     "LARP_DSTORAGE_RAM_MB",
     "LARP_VRAM_RESERVE_PCT",
     "LARP_AUTO_TEXTURES",
+    // KPort 1.1.0
+    "LARP_THIN_THREADS",
+    "LARP_UPLOAD_HEAP_RETAIN",
+    "LARP_DSTORAGE_PREFETCH",
 ];
 
 /// A `LARP_*` variable (its name in upper case) the launcher owns: cleared before each launch
@@ -454,6 +458,7 @@ fn prepare_command(config: &Config, root: &Path, kind: Kind) -> Result<Command> 
 
     config::validate_path("bindings", &paths.bindings)?;
     let data = config::data_dir(&paths.data_dir)?;
+    seed_settings(root, &data);
     if kind == Kind::Play {
         apply_sherex_settings(&data, &config.launch);
     }
@@ -644,9 +649,9 @@ fn small_card(vram: usize) -> bool {
 /// the title thinning its own textures, 3200 overflowed in Vice City; 2800 measured best on an
 /// RX 6600, 12/12 tests 23-30), else automatic.
 fn stream_budget(chosen: Option<u64>, vram: usize) -> Option<u64> {
-    // KPort: 2500 MB on an 8 GB card, as JOGAR-KPort*.cmd (Sherex used 2800).
+    // KPort 1.1.0: 2000 MB on an 8 GB card, as JOGAR-KPort.cmd (Sherex used 2800).
     let kport = crate::updater::KPORT;
-    chosen.or_else(|| small_card(vram).then_some(if kport { 2500 } else { 2800 }))
+    chosen.or_else(|| small_card(vram).then_some(if kport { 2000 } else { 2800 }))
 }
 
 /// Sherex AMD 1.16.28: the card budget: the one chosen, else 6500 MB on an 8 GB card (DXGI gives
@@ -697,6 +702,22 @@ fn rt_back_value(key: &str) -> &'static str {
     match key {
         "rt_lod_light_shadows" | "rt_dynamic_shadows" => "on",
         _ => "medium",
+    }
+}
+
+/// KPort 1.1.0: a first run starts from the package's `config\settings.ini` (the in-game settings
+/// the release was measured with), as JOGAR-KPort.cmd does. A settings.ini already there stays.
+fn seed_settings(root: &Path, data_dir: &Path) {
+    let to = crate::settings::path(data_dir);
+    let from = root.join("config").join("settings.ini");
+    if to.exists() || !from.is_file() {
+        return;
+    }
+    if let Some(dir) = to.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    if let Err(error) = std::fs::copy(&from, &to) {
+        eprintln!("settings.ini: the package's not copied: {error}");
     }
 }
 
@@ -755,6 +776,10 @@ fn apply_sherex_settings(data_dir: &Path, launch: &config::LaunchOptions) {
 
 /// Sherex AMD: `LARP_KEPT_MIPS_MB` for a card of `vram` bytes (unknown: as on 8 GB).
 fn kept_mips_mb(vram: usize) -> &'static str {
+    // KPort 1.1.0: 128 MB on every card, as JOGAR-KPort.cmd (19/12 RX 7600: fewer hitches).
+    if crate::updater::KPORT {
+        return "128";
+    }
     if vram != 0 && vram < 7 << 30 { "128" } else { "256" }
 }
 
@@ -823,6 +848,15 @@ fn sherex_amd_env(child: &mut Command, launch: &config::LaunchOptions) {
         // automatic texture levels, which held every texture 2-3 levels down ("massinha").
         child.env("LARP_AUTO_TEXTURES", own("LARP_AUTO_TEXTURES", "0".into()));
     }
+    }
+    // KPort 1.1.0: as JOGAR-KPort.cmd plays (RX 7600 + 5500X3D + 16 GB, 19/12): 5 translator
+    // threads with 6 recording ones (2 hitches a minute against 14-18), no copy of the texture
+    // cache in RAM, no spare empty upload heaps (~300 MB of RAM), 4 read-ahead threads.
+    if crate::updater::KPORT {
+        child.env("LARP_THIN_THREADS", own("LARP_THIN_THREADS", "5".into()));
+        child.env("LARP_DSTORAGE_RAM_MB", own("LARP_DSTORAGE_RAM_MB", "0".into()));
+        child.env("LARP_UPLOAD_HEAP_RETAIN", own("LARP_UPLOAD_HEAP_RETAIN", "0".into()));
+        child.env("LARP_DSTORAGE_PREFETCH", own("LARP_DSTORAGE_PREFETCH", "4".into()));
     }
     // Ray tracing held back on the first frames of each entry into the world (AMD cards hung there).
     child.env("LARP_RT_HOLD_FRAMES", launch.rt_hold_frames.unwrap_or(300).to_string());
@@ -1769,7 +1803,7 @@ mod tests {
     #[test]
     fn the_1_16_28_defaults_for_small_cards() {
         const GIB: usize = 1 << 30;
-        assert_eq!(stream_budget(None, 8 * GIB - (200 << 20)), Some(2500)); // KPort (Sherex: 2800)
+        assert_eq!(stream_budget(None, 8 * GIB - (200 << 20)), Some(2000)); // KPort 1.1.0 (Sherex: 2800)
         assert_eq!(stream_budget(Some(3000), 8 * GIB), Some(3000));
         assert_eq!(stream_budget(None, 16 * GIB), None);
         assert_eq!(card_budget(None, 8 * GIB - (200 << 20)), None); // KPort: the system's budget (Sherex: 6500)

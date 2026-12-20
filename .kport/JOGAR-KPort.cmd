@@ -36,6 +36,11 @@ goto pergunta
 set "BASE=%LOCALAPPDATA%\sherex-kport070"
 if not exist "%BASE%\logs" mkdir "%BASE%\logs"
 set "LARP_DATA_DIR=%BASE%\data"
+rem KPort 1.1.0: primeira vez, as configuracoes do jogo de fabrica (pasta config\ do pacote)
+if not exist "%LARP_DATA_DIR%\7952987A\settings.ini" if exist "%RAIZ%config\settings.ini" (
+  if not exist "%LARP_DATA_DIR%\7952987A" mkdir "%LARP_DATA_DIR%\7952987A"
+  copy /y "%RAIZ%config\settings.ini" "%LARP_DATA_DIR%\7952987A\settings.ini" >nul
+)
 set "LARP_CACHE_DIR=%LOCALAPPDATA%\sherex-amd\cache"
 set "LARP_GAME_DIR=%JOGO%"
 set "LARP_SHADER_REPLACE=%RAIZ%shader-replace-amd-wide"
@@ -47,21 +52,24 @@ set "LARP_NO_MODS=1"
 set "LARP_LOG=info"
 rem Resolucao de outro formato que o monitor: a imagem estica e cobre o monitor inteiro, sem bordas pretas.
 set "LARP_BORDERLESS_STRETCH=1"
-set "LARP_KEPT_MIPS_MB=256"
+set "LARP_KEPT_MIPS_MB=128"
 rem VRAM por parte no log a cada 10 s.
 set "LARP_MEM_LOG=1"
 rem Igual ao launcher: os pipelines que a preparacao e o jogo fizeram valem aqui tambem.
 set "LARP_RT=hardware"
-set "LARP_LAZY_PIPELINES=0"
+set "LARP_LAZY_PIPELINES=1"
 set "LARP_ULTRAWIDE=0"
-set "LARP_SUBRENDER_WORKERS=8"
+rem KPort: teste T2 de 19/12: 6 gravacao / 5 tradutores travou bem menos (2 travadas/min contra 14-18).
+set "LARP_SUBRENDER_WORKERS=6"
+set "LARP_THIN_THREADS=5"
 rem Envio enquanto prepara: +1,5 fps (A/B numa RX 6600).
 set "LARP_SEND_AS_PREPARED=1"
 set "LARP_SEND_AS_PREPARED_MIN_WEIGHT=256"
 set "LARP_RT_FAST_TRACE=0"
 set "LARP_ALIAS_DIRECT=0"
 set "LARP_PLACE_MOVE=0"
-set "LARP_ASYNC_COMPUTE=0"
+rem Async compute: a fila de computacao em paralelo com a de graficos.
+set "LARP_ASYNC_COMPUTE=1"
 set "LARP_DEFER_LISTS=1"
 set "LARP_RT_HOLD_FRAMES=300"
 rem Placa de 8 GB: o alias pool sem prioridade alta.
@@ -72,21 +80,25 @@ rem KPort: 6 leitores de disco testado em 13/12 e o jogo fechou (erro no codigo 
 rem set "LARP_DSTORAGE_WORKERS=6"
 rem KPort: o cache de texturas decodificadas no C: para de crescer em 4 GB (o padrao era 256 GB).
 set "LARP_DSTORAGE_CACHE_GB=4"
+rem KPort: sem copia do cache de texturas na RAM (16 GB nao sobra; ~700 MB).
+set "LARP_DSTORAGE_RAM_MB=0"
 rem KPort: pre-leitura de texturas: fila de texturas pela metade e sem travadas de pipeline. Para desligar, troque 4 por 0.
 set "LARP_DSTORAGE_PREFETCH=4"
 set "LARP_ANTILAG=1"
+rem KPort 19/12: sem reserva de heaps de upload vazios (~300 MB de RAM)
+set "LARP_UPLOAD_HEAP_RETAIN=0"
 rem Controle no slot do jogador (teclado e mouse desligados no jogo). Troque para 1 para jogar no teclado.
 set "LARP_MNK=0"
 set "CARIMBO="
 for /f %%i in ('powershell -NoProfile -Command "Get-Date -Format yyyyMMdd-HHmmss"') do set "CARIMBO=%%i"
 if not defined CARIMBO set "CARIMBO=sem-data"
-set "LOG=%BASE%\logs\kport070-%CARIMBO%.log"
+set "LOG=%BASE%\logs\kport070-async-%CARIMBO%.log"
 echo.
-echo  KPort: Sherex AMD 1.16.28 + motor VODKA 0.7.0.  F10 = menu.  F9 = desempenho.
+echo  KPort (async compute ligado): Sherex AMD 1.16.28 + motor VODKA 0.7.0.  F10 = menu.  F9 = desempenho.
 echo  Jogo: "%JOGO%"
 echo  Log:  "%LOG%"
 echo  Deixe esta janela aberta enquanto joga.
-"%RAIZ%vodka.exe" run "%JOGO%\game_scarlett_master.exe" --execute --console series-s --stream-budget 2500 -- -skipToIIS > "%LOG%" 2>&1
+"%RAIZ%vodka.exe" run "%JOGO%\game_scarlett_master.exe" --execute --console series-s --stream-budget 2000 -- -skipToIIS > "%LOG%" 2>&1
 set "SAIDA=%ERRORLEVEL%"
 echo.
 echo  O jogo fechou (codigo %SAIDA%).

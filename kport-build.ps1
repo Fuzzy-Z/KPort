@@ -2,8 +2,9 @@
 #   -Mode release : optimized for Zen 3 (Ryzen 5 5500X3D)                 -> target\release\vodka.exe
 #   -Mode pgo-gen : instrumented build that records a profile while you play -> target\pgo-gen\vodka.exe
 #   -Mode pgo-use : release + the recorded profile (Z:\kport-tools\pgo\*.profraw)
+#   -Mode generic : any CPU with AVX2 (x86-64-v3), for the release package -> target-generic\release\vodka.exe
 # Same compiler settings as Sherex's own CI (fat LTO, one codegen unit), plus target-cpu=znver3.
-param([ValidateSet('release', 'pgo-gen', 'pgo-use')][string]$Mode = 'release')
+param([ValidateSet('release', 'pgo-gen', 'pgo-use', 'generic')][string]$Mode = 'release')
 $ErrorActionPreference = 'Stop'
 $src = $PSScriptRoot
 $pgo = 'Z:\kport-tools\pgo'
@@ -23,6 +24,10 @@ switch ($Mode) {
         New-Item -ItemType Directory -Force $pgo | Out-Null
         $flags += " -Cprofile-generate=$pgo"
         $target = Join-Path $src 'target-pgo-gen'
+    }
+    'generic' {
+        $flags = '-C target-cpu=x86-64-v3'
+        $target = Join-Path $src 'target-generic'
     }
     'pgo-use' {
         $sysroot = (rustc --print sysroot).Trim()
