@@ -156,10 +156,54 @@ pub(crate) fn element(format: u32) -> Option<(u64, u64)> {
     })
 }
 
+/// What a texture's console layout depends on: the description's fields
+/// that [`texture_layout_uncached`] reads (dimension, width, height, depth
+/// or array size, mips, format, samples, layout, and the render target and
+/// depth flags that pick the default swizzle).
+type LayoutKey = (u32, u64, u32, u16, u16, u32, u32, u32, u32);
+
+/// Layouts kept; the map is emptied when it reaches this many (a title has
+/// a few thousand distinct texture descriptions).
+const LAYOUTS_KEPT: usize = 8192;
+
+/// KPort (idea from PengVIn's "aim stutter improvement"): the layouts
+/// worked out, by description. The title creates textures of the same few
+/// thousand descriptions over and over (streaming, more when aiming), and
+/// sizes each one first, so the layout of a description is worked out once,
+/// not at every creation and sizing.
+static LAYOUTS: std::sync::LazyLock<std::sync::RwLock<std::collections::HashMap<LayoutKey, Option<std::sync::Arc<texture::Texture>>>>> =
+    std::sync::LazyLock::new(Default::default);
+
 /// A texture's layout in console memory, as the console's layout library
 /// gives it (`larp-hle`'s `xg` serves the same): the description's
 /// layout field is `0x100 | swizzle mode`, 1 linear, 0 the library's pick.
-pub(crate) fn texture_layout(desc: &ResourceDesc) -> Option<texture::Texture> {
+/// Worked out once per description ([`LAYOUTS`]).
+pub(crate) fn texture_layout(desc: &ResourceDesc) -> Option<std::sync::Arc<texture::Texture>> {
+    const RENDER_TARGET_OR_DEPTH: u32 = 1 | 2;
+    let key: LayoutKey = (
+        desc.dimension,
+        desc.width,
+        desc.height,
+        desc.depth_or_array_size,
+        desc.mip_levels,
+        desc.format,
+        desc.sample_count,
+        desc.layout,
+        desc.flags & RENDER_TARGET_OR_DEPTH,
+    );
+    if let Some(known) = LAYOUTS.read().unwrap_or_else(|e| e.into_inner()).get(&key) {
+        return known.clone();
+    }
+    let made = texture_layout_uncached(desc).map(std::sync::Arc::new);
+    let mut layouts = LAYOUTS.write().unwrap_or_else(|e| e.into_inner());
+    if layouts.len() >= LAYOUTS_KEPT {
+        layouts.clear();
+    }
+    layouts.entry(key).or_insert(made).clone()
+}
+
+/// [`texture_layout`] worked out anew.
+fn texture_layout_uncached(desc: &ResourceDesc) -> Option<texture::Texture> {
     use texture::{Dimension, Swizzle, TextureDesc};
     const TEXTURE_1D: u32 = 2;
     const TEXTURE_2D: u32 = 3;
@@ -3501,3 +3545,33 @@ static RESOURCE_FUNCTIONS: Table<32> = {
     f[14] = heap_properties as *const (); // 0x70
     Table(f)
 };
+
+#[cfg(test)]
+mod kport_layout_cache_bench {
+    use super::*;
+
+    #[test]
+    #[ignore = "timing, run by hand"]
+    fn layout_cache_cost() {
+        // BC7 (98), 2D, full chain of a 2048x2048, and a 512x512 array of 6.
+        let descs = [
+            ResourceDesc { dimension: 3, alignment: 0, width: 2048, height: 2048, depth_or_array_size: 1, mip_levels: 12, format: 98, sample_count: 1, sample_quality: 0, layout: 0, flags: 0 },
+            ResourceDesc { dimension: 3, alignment: 0, width: 512, height: 512, depth_or_array_size: 6, mip_levels: 10, format: 71, sample_count: 1, sample_quality: 0, layout: 0, flags: 0 },
+        ];
+        for d in &descs {
+            assert_eq!(texture_layout_uncached(d).map(|t| t.size), texture_layout(d).map(|t| t.size));
+            let n = 20_000u32;
+            let t0 = std::time::Instant::now();
+            for _ in 0..n {
+                std::hint::black_box(texture_layout_uncached(std::hint::black_box(d)));
+            }
+            let a = t0.elapsed() / n;
+            let t1 = std::time::Instant::now();
+            for _ in 0..n {
+                std::hint::black_box(texture_layout(std::hint::black_box(d)));
+            }
+            let b = t1.elapsed() / n;
+            println!("KPORT-BENCH {}x{} x{}: sem cache {:?}, com cache {:?}", d.width, d.height, d.depth_or_array_size, a, b);
+        }
+    }
+}
