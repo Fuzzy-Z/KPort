@@ -316,6 +316,13 @@ mod sys {
         let mut kinds = [0u64; 4];
         // Private committed by allocation: base -> (bytes, write-combined).
         let mut allocs: HashMap<usize, (u64, bool)> = HashMap::new();
+        // Of it, in section views, by allocation.
+        let mut mapped: HashMap<usize, u64> = HashMap::new();
+        // One page every STRIDE of committed memory (and one per smaller
+        // region), asked whether it is in the working set: (allocation,
+        // address, bytes it stands for).
+        const STRIDE: usize = 256 << 10;
+        let mut samples: Vec<(usize, usize, u64)> = Vec::new();
         let mut regions = 0u32;
         // Committed in the title's range (4 GiB to 1 TiB) and above it.
         let mut ranges = [0u64; 2];
@@ -342,6 +349,16 @@ mod sys {
                     let e = allocs.entry(mbi.AllocationBase as usize).or_insert((0, wc));
                     e.0 += size;
                     e.1 |= wc;
+                    if mbi.Type == MEM_MAPPED {
+                        *mapped.entry(mbi.AllocationBase as usize).or_default() += size;
+                    }
+                    let start = mbi.BaseAddress as usize;
+                    let mut page = start;
+                    while page < start + mbi.RegionSize {
+                        let weight = STRIDE.min(start + mbi.RegionSize - page) as u64;
+                        samples.push((mbi.AllocationBase as usize, page, weight));
+                        page += STRIDE;
+                    }
                 }
             }
             let next = (mbi.BaseAddress as usize).saturating_add(mbi.RegionSize);
@@ -349,6 +366,40 @@ mod sys {
                 break;
             }
             at = next;
+        }
+        // In RAM by allocation, estimated from the samples (committed pages
+        // out of the working set are paged out or never touched: they cost
+        // commit charge, not RAM).
+        let mut resident: HashMap<usize, u64> = HashMap::new();
+        {
+            // PSAPI_WORKING_SET_EX_INFORMATION: the address in, bit 0 of
+            // the flags out (the page is in the working set).
+            #[repr(C)]
+            #[derive(Clone, Copy)]
+            #[allow(dead_code)]
+            struct Ws {
+                at: usize,
+                flags: usize,
+            }
+            let mut ws: Vec<Ws> = samples.iter().map(|s| Ws { at: s.1, flags: 0 }).collect();
+            for (chunk, info) in samples.chunks(65536).zip(ws.chunks_mut(65536)) {
+                // SAFETY: our own process's pseudo handle and a sized array of entries.
+                let ok = unsafe {
+                    windows_sys::Win32::System::ProcessStatus::K32QueryWorkingSetEx(
+                        windows_sys::Win32::System::Threading::GetCurrentProcess(),
+                        info.as_mut_ptr().cast(),
+                        (info.len() * size_of::<Ws>()) as u32,
+                    )
+                };
+                if ok == 0 {
+                    continue;
+                }
+                for (s, w) in chunk.iter().zip(info.iter()) {
+                    if w.flags & 1 != 0 {
+                        *resident.entry(s.0).or_default() += s.2;
+                    }
+                }
+            }
         }
         let mb = |b: u64| b >> 20;
         // Allocations by size: under 1 MB, 1-64 MB, 64 MB and up.
@@ -368,7 +419,8 @@ mod sys {
         }
         // Every block of 1 MB or more, summed by who holds it: (blocks,
         // committed, of it write-combined).
-        let mut owners: HashMap<String, (u32, u64, u64)> = HashMap::new();
+        // In RAM (sampled) and in section views ride along.
+        let mut owners: HashMap<String, (u32, u64, u64, u64, u64)> = HashMap::new();
         for (base, (bytes, wc)) in allocs.iter().filter(|(_, (b, _))| *b >= 1 << 20) {
             let e = owners.entry(super::owner(*base).0).or_default();
             e.0 += 1;
@@ -376,14 +428,28 @@ mod sys {
             if *wc {
                 e.2 += bytes;
             }
+            e.3 += resident.get(base).copied().unwrap_or(0).min(*bytes);
+            e.4 += mapped.get(base).copied().unwrap_or(0);
         }
         let mut owners: Vec<_> = owners.into_iter().collect();
         owners.sort_by(|a, b| b.1.1.cmp(&a.1.1));
         let mut by_owner = String::new();
-        for (who, (n, bytes, wc)) in owners.iter().take(14) {
-            let _ = write!(by_owner, "[{who}] x{n} {} MB (wc {} MB), ", mb(*bytes), mb(*wc));
+        for (who, (n, bytes, wc, ram, views)) in owners.iter().take(14) {
+            let _ = write!(
+                by_owner,
+                "[{who}] x{n} {} MB (wc {} MB, in RAM ~{} MB, views {} MB), ",
+                mb(*bytes),
+                mb(*wc),
+                mb(*ram),
+                mb(*views)
+            );
         }
-        tracing::info!("KPort memory by owner (minute {index}), blocks of 1 MB and up: {by_owner}");
+        let ram_all: u64 = resident.values().sum();
+        tracing::info!(
+            "KPort memory by owner (minute {index}), blocks of 1 MB and up (committed; in RAM sampled every 256 KB, all \
+             of the process ~{} MB): {by_owner}",
+            mb(ram_all)
+        );
         tracing::info!(
             "KPort memory map (minute {index}): committed in the title's range {} MB, above it (the layer, the driver, the allocator) {} MB; private {} MB, private write-combined {} MB, section \
              views {} MB, images {} MB; by allocation: {} under 1 MB ({} MB), {} of 1-64 MB ({} MB), {} of 64 MB \
