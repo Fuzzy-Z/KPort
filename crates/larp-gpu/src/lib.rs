@@ -34,6 +34,7 @@ mod refill;
 mod sparse;
 pub mod cardmem;
 mod hostmem;
+pub mod kportwatch;
 mod poolheap;
 mod ownedslab;
 mod copyheaps;

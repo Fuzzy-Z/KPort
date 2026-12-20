@@ -297,6 +297,8 @@ fn main() -> Result<()> {
             card_budget,
             title_args,
         } => {
+            // KPort: note who asks for each big block of memory, before the driver loads.
+            larp_hle::allocwatch::install();
             // Mods load before the title is mapped and started, as LarpCity's do.
             if execute {
                 mods::start_ultrawide(exe.parent());
